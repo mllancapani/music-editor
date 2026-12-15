@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { audioEngine } from '../../core/audio/AudioEngine'
 import { formatTime } from '../../lib/format'
 import { useAnimationFrame } from '../../lib/useAnimationFrame'
+import { ExportDialog } from '../export/ExportDialog'
 import { useProjectStore } from '../../state/projectStore'
 import './TransportBar.css'
 
@@ -10,6 +11,7 @@ export function TransportBar() {
   const duration = useProjectStore((s) => s.duration())
   const inputRef = useRef<HTMLInputElement>(null)
   const [time, setTime] = useState(0)
+  const [exporting, setExporting] = useState(false)
   const hasAudio = tracks.length > 0
 
   useAnimationFrame(() => setTime(audioEngine.currentTime), true)
@@ -31,6 +33,10 @@ export function TransportBar() {
       <button onClick={() => inputRef.current?.click()} disabled={loading}>
         {loading ? 'Cargando…' : 'Añadir pista'}
       </button>
+      <button onClick={() => setExporting(true)} disabled={!hasAudio}>
+        Exportar
+      </button>
+      {exporting && <ExportDialog onClose={() => setExporting(false)} />}
       <div className="group">
         <button onClick={togglePlay} disabled={!hasAudio} title="Espacio">
           {isPlaying ? 'Pausa' : 'Reproducir'}

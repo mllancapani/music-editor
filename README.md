@@ -28,15 +28,18 @@ src/
     audio/         AudioEngine (transporte y mezcla), PitchShifter, cálculo de peaks
     edit/          Operaciones PCM puras e inmutables (slice, remove, insert, fade)
     history/       Deshacer/rehacer por snapshots
+    export/        Render offline, codificadores WAV y MP3
   state/           Store Zustand: une el modelo con el engine
   features/        Módulos de UI por funcionalidad
     timeline/      Línea de tiempo virtualizada (canvas del tamaño del viewport)
     transport/     Barra: abrir, play/pausa, zoom, tiempo
     edit/          Barra de edición y atajos de teclado
     mixer/         Cabecera de pista: volumen, mute, solo, pitch
+    export/        Diálogo de exportación
+  platform/        Integración con el sistema (guardar archivos vía Tauri)
     import/        Drag & drop de archivos
   lib/             Utilidades genéricas
-src-tauri/         Shell nativo (Rust). Aquí irá el trabajo pesado: export, pitch, ffmpeg
+src-tauri/         Shell nativo (Rust): ventana y comando `save_export` (diálogo + escritura)
 ```
 
 Principios:
@@ -65,6 +68,11 @@ Principios:
 
 Pegar sin selección inserta en el cursor; con selección, la reemplaza. Doble clic en un deslizador lo vuelve a su valor por defecto.
 3. ✅ Multipista: añadir varias pistas (botón, selección múltiple o arrastrar), mover clips por su barra superior, volumen, mute, solo y pitch por pista (±12 semitonos sin cambiar el tempo). Pegar sobre espacio vacío crea un clip nuevo.
-4. Exportar a MP3/WAV
+4. ✅ Exportar: MP3 (128–320 kbps) o WAV (16/24 bits), con normalización opcional a -1 dB. La mezcla se renderiza offline respetando volumen, mute/solo y pitch; el MP3 se codifica en un Web Worker y el archivo se guarda con el diálogo nativo de Windows.
 
 Ideas siguientes: cambio de tempo (BPM) por pista, snap a la grilla, mover clips entre pistas, guardar/abrir proyectos.
+
+## Licencias de terceros
+
+- Signalsmith Stretch: MIT
+- LAME vía `@breezystack/lamejs`: LGPL-3.0 (biblioteca sin modificar)
