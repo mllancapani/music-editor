@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { EditToolbar } from './features/edit/EditToolbar'
+import { useEditShortcuts } from './features/edit/useEditShortcuts'
 import { useFileDrop } from './features/import/useFileDrop'
 import { Timeline } from './features/timeline/Timeline'
 import { TransportBar } from './features/transport/TransportBar'
@@ -8,21 +9,12 @@ export default function App() {
   const importFile = useProjectStore((s) => s.importFile)
   const error = useProjectStore((s) => s.error)
   useFileDrop(importFile)
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && !(e.target instanceof HTMLInputElement)) {
-        e.preventDefault()
-        useProjectStore.getState().togglePlay()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  useEditShortcuts()
 
   return (
     <div className="app">
       <TransportBar />
+      <EditToolbar />
       {error && <div className="error">{error}</div>}
       <Timeline />
     </div>

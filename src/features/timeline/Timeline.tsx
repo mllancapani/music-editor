@@ -18,6 +18,8 @@ export function Timeline() {
   const isPlaying = useProjectStore((s) => s.isPlaying)
   const setZoom = useProjectStore((s) => s.setZoom)
   const seek = useProjectStore((s) => s.seek)
+  const selection = useProjectStore((s) => s.selection)
+  const setSelection = useProjectStore((s) => s.setSelection)
   const duration = useProjectStore((s) => s.duration())
   const hasTracks = tracks.length > 0
 
@@ -91,11 +93,41 @@ export function Timeline() {
     return () => el.removeEventListener('wheel', onWheel)
   }, [setZoom, hasTracks])
 
-  const onClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const el = scrollRef.current
-    if (!el) return
-    const x = e.clientX - el.getBoundingClientRect().left + el.scrollLeft
-    seek(Math.min(duration, x / pxPerSec))
+  const timeAt = (clientX: number): number => {
+    const el = scrollRef.current!
+    const x = clientX - el.getBoundingClientRect().left + el.scrollLeft
+    return Math.max(0, Math.min(duration, x / pxPerSec))
+  }
+
+  /**
+   * Click = move playhead (and pick the target track for paste).
+   * Drag = select a region. Shift+click = extend the current selection.
+   */
+  const onLaneMouseDown = (e: React.MouseEvent, trackId: string) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    const startX = e.clientX
+    const prev = useProjectStore.getState().selection
+    const anchor = e.shiftKey && prev?.trackId === trackId ? prev.start : timeAt(e.clientX)
+    let dragging = e.shiftKey
+
+    if (e.shiftKey) setSelection({ trackId, start: anchor, end: timeAt(e.clientX) })
+
+    const onMove = (ev: MouseEvent) => {
+      if (!dragging && Math.abs(ev.clientX - startX) < 3) return
+      dragging = true
+      setSelection({ trackId, start: anchor, end: timeAt(ev.clientX) })
+    }
+    const onUp = (ev: MouseEvent) => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      if (dragging) return
+      const t = timeAt(ev.clientX)
+      setSelection({ trackId, start: t, end: t })
+      seek(t)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
   }
 
   if (!hasTracks) {
@@ -117,7 +149,6 @@ export function Timeline() {
         ref={scrollRef}
         className="timeline-scroll"
         onScroll={(e) => setScrollLeft(e.currentTarget.scrollLeft)}
-        onClick={onClick}
       >
         <div className="timeline-content" style={{ width: contentWidth }}>
           {tracks.map((t, i) => (
@@ -128,8 +159,28 @@ export function Timeline() {
               }}
               className="track-lane"
               style={{ width: viewWidth, height: TRACK_HEIGHT }}
+              onMouseDown={(e) => onLaneMouseDown(e, t.id)}
             />
           ))}
+          {selection &&
+            selection.start !== selection.end &&
+            (() => {
+              const i = tracks.findIndex((t) => t.id === selection.trackId)
+              if (i < 0) return null
+              const start = Math.min(selection.start, selection.end)
+              const end = Math.max(selection.start, selection.end)
+              return (
+                <div
+                  className="selection"
+                  style={{
+                    left: start * pxPerSec,
+                    width: Math.max(1, (end - start) * pxPerSec),
+                    top: i * TRACK_HEIGHT,
+                    height: TRACK_HEIGHT,
+                  }}
+                />
+              )
+            })()}
           <div ref={playheadRef} className="playhead" />
         </div>
       </div>
