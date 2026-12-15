@@ -1,0 +1,56 @@
+.timeline {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--border);
+}
+.track-headers {
+  width: 160px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+}
+.track-header {
+  padding: 8px 12px;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.timeline-scroll {
+  flex: 1;
+  overflow-x: auto;
+  overflow-y: auto;
+  position: relative;
+  cursor: text;
+}
+.timeline-content {
+  position: relative;
+  min-height: 100%;
+}
+.track-lane {
+  display: block;
+  position: sticky;
+  left: 0;
+  border-bottom: 1px solid var(--border);
+}
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  background: #f6e05e;
+  pointer-events: none;
+  will-change: transform;
+}
+.timeline-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  border: 2px dashed var(--border);
+  margin: 24px;
+  border-radius: 8px;
+}

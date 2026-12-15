@@ -1,0 +1,23 @@
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  background: var(--panel);
+}
+.transport .group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.transport .time {
+  font-family: ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  min-width: 170px;
+}
+.transport .zoom {
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 64px;
+  text-align: center;
+}
