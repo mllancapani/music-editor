@@ -2,7 +2,7 @@
 
 Editor de música de escritorio para mezclar canciones (mashups): cortar, pegar, zoom de ondas, fades y cambio de pitch.
 
-Stack: **Tauri 2** (Rust) + **React 19 / TypeScript** + **Vite**, audio con **Web Audio API**, estado con **Zustand**.
+Stack: **Tauri 2** (Rust) + **React 19 / TypeScript** + **Vite**, audio con **Web Audio API**, pitch con **[Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/)** (WASM, MIT), estado con **Zustand**.
 
 ## Requisitos
 
@@ -25,7 +25,7 @@ npm run tauri build   # instalador
 src/
   core/            Lógica sin UI, testeable
     model/         Tipos del proyecto: Track, Clip
-    audio/         AudioEngine (transporte Web Audio), cálculo de peaks
+    audio/         AudioEngine (transporte y mezcla), PitchShifter, cálculo de peaks
     edit/          Operaciones PCM puras e inmutables (slice, remove, insert, fade)
     history/       Deshacer/rehacer por snapshots
   state/           Store Zustand: une el modelo con el engine
@@ -33,6 +33,7 @@ src/
     timeline/      Línea de tiempo virtualizada (canvas del tamaño del viewport)
     transport/     Barra: abrir, play/pausa, zoom, tiempo
     edit/          Barra de edición y atajos de teclado
+    mixer/         Cabecera de pista: volumen, mute, solo, pitch
     import/        Drag & drop de archivos
   lib/             Utilidades genéricas
 src-tauri/         Shell nativo (Rust). Aquí irá el trabajo pesado: export, pitch, ffmpeg
@@ -62,6 +63,8 @@ Principios:
 | Quitar selección | Esc |
 | Zoom | Ctrl+rueda |
 
-Pegar sin selección inserta en el cursor; con selección, la reemplaza.
-3. Multipista: varias pistas, mover clips, volumen por pista, pitch/tempo
+Pegar sin selección inserta en el cursor; con selección, la reemplaza. Doble clic en un deslizador lo vuelve a su valor por defecto.
+3. ✅ Multipista: añadir varias pistas (botón, selección múltiple o arrastrar), mover clips por su barra superior, volumen, mute, solo y pitch por pista (±12 semitonos sin cambiar el tempo). Pegar sobre espacio vacío crea un clip nuevo.
 4. Exportar a MP3/WAV
+
+Ideas siguientes: cambio de tempo (BPM) por pista, snap a la grilla, mover clips entre pistas, guardar/abrir proyectos.

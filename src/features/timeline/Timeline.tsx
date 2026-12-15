@@ -2,10 +2,14 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { audioEngine } from '../../core/audio/AudioEngine'
 import { useAnimationFrame } from '../../lib/useAnimationFrame'
 import { useProjectStore } from '../../state/projectStore'
+import { TrackHeader } from '../mixer/TrackHeader'
 import { drawClips } from './drawWaveform'
 import './Timeline.css'
 
-const TRACK_HEIGHT = 160
+export const TRACK_HEIGHT = 140
+const CLIP_BAR_HEIGHT = 18
+/** Empty room after the last clip so clips can be dragged further right. */
+const TAIL_SECONDS = 30
 
 /**
  * Virtualized timeline: the scroll container holds a spacer as wide as the
@@ -20,10 +24,13 @@ export function Timeline() {
   const seek = useProjectStore((s) => s.seek)
   const selection = useProjectStore((s) => s.selection)
   const setSelection = useProjectStore((s) => s.setSelection)
+  const moveClip = useProjectStore((s) => s.moveClip)
+  const beginGesture = useProjectStore((s) => s.beginGesture)
   const duration = useProjectStore((s) => s.duration())
   const hasTracks = tracks.length > 0
 
   const scrollRef = useRef<HTMLDivElement>(null)
+  const headersRef = useRef<HTMLDivElement>(null)
   const canvasRefs = useRef<(HTMLCanvasElement | null)[]>([])
   const playheadRef = useRef<HTMLDivElement>(null)
   const pendingAnchor = useRef<{ time: number; x: number } | null>(null)
@@ -96,7 +103,7 @@ export function Timeline() {
   const timeAt = (clientX: number): number => {
     const el = scrollRef.current!
     const x = clientX - el.getBoundingClientRect().left + el.scrollLeft
-    return Math.max(0, Math.min(duration, x / pxPerSec))
+    return Math.max(0, Math.min(duration + TAIL_SECONDS, x / pxPerSec))
   }
 
   /**
@@ -130,25 +137,43 @@ export function Timeline() {
     window.addEventListener('mouseup', onUp)
   }
 
-  if (!hasTracks) {
-    return <div className="timeline-empty">Abre o arrastra un archivo MP3 para empezar</div>
+  const onClipMouseDown = (e: React.MouseEvent, trackId: string, clipId: string, origin: number) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    beginGesture()
+    const startX = e.clientX
+    const at = (ev: MouseEvent) => origin + (ev.clientX - startX) / pxPerSec
+    const onMove = (ev: MouseEvent) => moveClip(trackId, clipId, at(ev))
+    const onUp = (ev: MouseEvent) => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      moveClip(trackId, clipId, at(ev), true)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
   }
 
-  const contentWidth = Math.max(viewWidth, Math.ceil(duration * pxPerSec))
+  if (!hasTracks) {
+    return <div className="timeline-empty">Abre o arrastra uno o más MP3 para empezar</div>
+  }
+
+  const contentWidth = Math.max(viewWidth, Math.ceil((duration + TAIL_SECONDS) * pxPerSec))
 
   return (
     <div className="timeline">
-      <div className="track-headers">
+      <div ref={headersRef} className="track-headers">
         {tracks.map((t) => (
-          <div key={t.id} className="track-header" style={{ height: TRACK_HEIGHT }} title={t.name}>
-            {t.name}
-          </div>
+          <TrackHeader key={t.id} track={t} height={TRACK_HEIGHT} />
         ))}
       </div>
       <div
         ref={scrollRef}
         className="timeline-scroll"
-        onScroll={(e) => setScrollLeft(e.currentTarget.scrollLeft)}
+        onScroll={(e) => {
+          setScrollLeft(e.currentTarget.scrollLeft)
+          if (headersRef.current) headersRef.current.scrollTop = e.currentTarget.scrollTop
+        }}
       >
         <div className="timeline-content" style={{ width: contentWidth }}>
           {tracks.map((t, i) => (
@@ -181,6 +206,24 @@ export function Timeline() {
                 />
               )
             })()}
+          {tracks.flatMap((t, i) =>
+            t.clips.map((c) => (
+              <div
+                key={c.id}
+                className="clip-bar"
+                title="Arrastra para mover el clip"
+                style={{
+                  left: c.startTime * pxPerSec,
+                  width: Math.max(4, c.buffer.duration * pxPerSec),
+                  top: i * TRACK_HEIGHT,
+                  height: CLIP_BAR_HEIGHT,
+                }}
+                onMouseDown={(e) => onClipMouseDown(e, t.id, c.id, c.startTime)}
+              >
+                {c.name}
+              </div>
+            )),
+          )}
           <div ref={playheadRef} className="playhead" />
         </div>
       </div>

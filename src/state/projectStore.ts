@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { audioEngine, projectDuration } from '../core/audio/AudioEngine'
 import { fade, insert, remove, replace, slice } from '../core/edit/ops'
-import { fromAudioBuffer, type Pcm } from '../core/edit/pcm'
+import { fromAudioBuffer, pcmDuration, toAudioBuffer, type Pcm } from '../core/edit/pcm'
 import {
   clipAt,
   editClipAt,
@@ -11,7 +11,7 @@ import {
   type Selection,
 } from '../core/edit/trackEdit'
 import { History } from '../core/history/History'
-import { createId, type Track } from '../core/model/types'
+import { createId, createTrack, type Id, type Track } from '../core/model/types'
 
 export const MIN_ZOOM = 1 // px per second
 export const MAX_ZOOM = 2000
@@ -47,10 +47,21 @@ interface ProjectState {
   fadeOut: () => void
   undo: () => void
   redo: () => void
+
+  /** Records an undo point before a continuous gesture (clip drag). */
+  beginGesture: () => void
+  /**
+   * Updates mixer fields. Consecutive changes to the same track field within a
+   * second (a fader being dragged) collapse into a single undo step.
+   */
+  updateTrack: (id: Id, patch: Partial<Pick<Track, 'name' | 'gain' | 'muted' | 'solo' | 'pitch'>>) => void
+  removeTrack: (id: Id) => void
+  moveClip: (trackId: Id, clipId: Id, startTime: number, final?: boolean) => void
 }
 
 const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z))
 const history = new History<Track[]>()
+let lastMix = { key: '', time: 0 }
 
 export const useProjectStore = create<ProjectState>((set, get) => {
   /** Commits a new track list as one undoable step and keeps playback in sync. */
@@ -59,6 +70,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     history.push(get().tracks)
     set({ tracks, canUndo: history.canUndo, canRedo: history.canRedo, error: null, ...patch })
     audioEngine.seek(playhead ?? Math.min(audioEngine.currentTime, projectDuration(tracks)), tracks)
+    audioEngine.release(tracks)
   }
 
   /** Selection normalized, or null if it is empty. */
@@ -84,8 +96,17 @@ export const useProjectStore = create<ProjectState>((set, get) => {
 
   const restore = (tracks: Track[] | undefined) => {
     if (!tracks) return
+    lastMix = { key: '', time: 0 }
     set({ tracks, selection: null, canUndo: history.canUndo, canRedo: history.canRedo })
     audioEngine.seek(Math.min(audioEngine.currentTime, projectDuration(tracks)), tracks)
+    audioEngine.release(tracks)
+  }
+
+  /** Replaces one track without recording history (used during gestures). */
+  const setTrack = (id: Id, fn: (t: Track) => Track): Track[] => {
+    const tracks = get().tracks.map((t) => (t.id === id ? fn(t) : t))
+    set({ tracks })
+    return tracks
   }
 
   return {
@@ -104,17 +125,9 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       try {
         const buffer = await audioEngine.decode(await file.arrayBuffer())
         const name = file.name.replace(/\.[^.]+$/, '')
-        const track: Track = {
-          id: createId(),
-          name,
-          gain: 1,
-          muted: false,
-          clips: [{ id: createId(), name, buffer, startTime: 0 }],
-        }
-        audioEngine.stop()
-        history.clear()
-        // Single track until step 3 (multitrack) appends instead.
-        set({ tracks: [track], selection: null, loading: false, canUndo: false, canRedo: false })
+        const track = createTrack(name, [{ id: createId(), name, buffer, startTime: 0 }])
+        set({ loading: false })
+        commit([...get().tracks, track], { selection: { trackId: track.id, start: 0, end: 0 } })
       } catch (e) {
         set({ loading: false, error: `No se pudo abrir "${file.name}": ${(e as Error).message}` })
       }
@@ -167,8 +180,16 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       }
       const trackId = selection?.trackId ?? tracks[0].id
       const at = audioEngine.currentTime
-      const next = editClipAt(tracks, trackId, at, (pcm, clip) => insert(pcm, toClipRange(clip, at, at).start, clipboard))
-      const end = at + clipboard.channels[0].length / clipboard.sampleRate
+      const end = at + pcmDuration(clipboard)
+      const track = tracks.find((t) => t.id === trackId)!
+      // Inside a clip: splice into it. On empty space: drop a new clip there.
+      const next = clipAt(track, at)
+        ? editClipAt(tracks, trackId, at, (pcm, clip) => insert(pcm, toClipRange(clip, at, at).start, clipboard))
+        : tracks.map((t) =>
+            t.id !== trackId
+              ? t
+              : { ...t, clips: [...t.clips, { id: createId(), name: 'Clip', buffer: toAudioBuffer(clipboard), startTime: at }] },
+          )
       commit(next, { selection: { trackId, start: at, end } }, at)
     },
 
@@ -177,6 +198,41 @@ export const useProjectStore = create<ProjectState>((set, get) => {
 
     undo: () => restore(history.undo(get().tracks)),
     redo: () => restore(history.redo(get().tracks)),
+
+    beginGesture: () => {
+      lastMix = { key: '', time: 0 }
+      history.push(get().tracks)
+      set({ canUndo: history.canUndo, canRedo: history.canRedo })
+    },
+
+    updateTrack: (id, patch) => {
+      const before = get().tracks.find((t) => t.id === id)
+      if (!before) return
+      const key = `${id}:${Object.keys(patch).sort().join()}`
+      const now = performance.now()
+      if (key !== lastMix.key || now - lastMix.time > 1000) get().beginGesture()
+      lastMix = { key, time: now }
+      const tracks = setTrack(id, (t) => ({ ...t, ...patch }))
+      audioEngine.updateMix(tracks, patch.pitch !== undefined && patch.pitch !== before.pitch)
+    },
+
+    removeTrack: (id) => {
+      const { selection } = get()
+      commit(
+        get().tracks.filter((t) => t.id !== id),
+        selection?.trackId === id ? { selection: null } : {},
+      )
+    },
+
+    /** Moves a clip without recording; call beginGesture when the drag starts. */
+    moveClip: (trackId, clipId, startTime, final = false) => {
+      const tracks = setTrack(trackId, (t) => ({
+        ...t,
+        clips: t.clips.map((c) => (c.id === clipId ? { ...c, startTime: Math.max(0, startTime) } : c)),
+      }))
+      // Rescheduling on every mouse move would stutter; resync once on drop.
+      if (final && audioEngine.isPlaying) audioEngine.seek(audioEngine.currentTime, tracks)
+    },
   }
 })
 

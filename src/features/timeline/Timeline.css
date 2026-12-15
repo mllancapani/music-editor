@@ -5,18 +5,10 @@
   border-top: 1px solid var(--border);
 }
 .track-headers {
-  width: 160px;
+  width: 220px;
   flex-shrink: 0;
-  border-right: 1px solid var(--border);
-}
-.track-header {
-  padding: 8px 12px;
-  font-size: 13px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  border-bottom: 1px solid var(--border);
-  background: var(--panel);
+  border-right: 1px solid var(--border);
 }
 .timeline-scroll {
   flex: 1;
@@ -60,4 +52,20 @@
   border-left: 1px solid var(--accent);
   border-right: 1px solid var(--accent);
   pointer-events: none;
+}
+.clip-bar {
+  position: absolute;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: rgba(79, 209, 197, 0.35);
+  border-radius: 4px 4px 0 0;
+  cursor: grab;
+  user-select: none;
+}
+.clip-bar:active {
+  cursor: grabbing;
 }

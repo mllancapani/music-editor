@@ -1,0 +1,54 @@
+.track-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.track-header.selected {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.track-header .row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.track-header .name {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.track-header .label {
+  width: 34px;
+  color: var(--muted);
+}
+.track-header input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.track-header .value {
+  width: 52px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.track-header button {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.track-header .icon {
+  background: transparent;
+  color: var(--muted);
+}
+.track-header .toggle.on.mute {
+  background: #c53030;
+}
+.track-header .toggle.on.solo {
+  background: #b7791f;
+}

@@ -20,15 +20,16 @@ export function TransportBar() {
         ref={inputRef}
         type="file"
         accept="audio/*,.mp3"
+        multiple
         hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          if (file) void importFile(file)
+        onChange={async (e) => {
+          const files = Array.from(e.target.files ?? [])
           e.target.value = ''
+          for (const file of files) await importFile(file)
         }}
       />
       <button onClick={() => inputRef.current?.click()} disabled={loading}>
-        {loading ? 'Cargando…' : 'Abrir'}
+        {loading ? 'Cargando…' : 'Añadir pista'}
       </button>
       <div className="group">
         <button onClick={togglePlay} disabled={!hasAudio} title="Espacio">

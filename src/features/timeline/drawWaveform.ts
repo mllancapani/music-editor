@@ -11,6 +11,7 @@ export interface Viewport {
 
 const WAVE_COLOR = '#4fd1c5'
 const CENTER_COLOR = '#2d3748'
+const CLIP_BG = 'rgba(79, 209, 197, 0.07)'
 
 /** Draws the visible portion of each clip on a track lane. */
 export function drawClips(ctx: CanvasRenderingContext2D, clips: Clip[], vp: Viewport, dpr: number): void {
@@ -31,6 +32,10 @@ export function drawClips(ctx: CanvasRenderingContext2D, clips: Clip[], vp: View
     const x0 = Math.max(0, Math.floor(clipX))
     const x1 = Math.min(w, Math.ceil(clipX + clipW))
     if (x1 <= x0) continue
+
+    ctx.fillStyle = CLIP_BG
+    ctx.fillRect(x0, 0, x1 - x0, h)
+    ctx.fillStyle = WAVE_COLOR
 
     const samplesPerPixel = buffer.sampleRate / pxPerSec
     const startSample = (x0 - clipX) * samplesPerPixel

@@ -1,13 +1,15 @@
 import { useEffect } from 'react'
 
-/** Calls `onFile` with the first audio file dropped anywhere on the window. */
-export function useFileDrop(onFile: (file: File) => void): void {
+/** Calls `onFile` for each audio file dropped anywhere on the window, in order. */
+export const isAudioFile = (f: File) => f.type.startsWith('audio/') || /\.(mp3|wav|ogg|flac|m4a)$/i.test(f.name)
+
+export function useFileDrop(onFile: (file: File) => Promise<void> | void): void {
   useEffect(() => {
     const prevent = (e: DragEvent) => e.preventDefault()
     const onDrop = (e: DragEvent) => {
       e.preventDefault()
-      const file = Array.from(e.dataTransfer?.files ?? []).find((f) => f.type.startsWith('audio/') || /\.(mp3|wav|ogg|flac|m4a)$/i.test(f.name))
-      if (file) onFile(file)
+      const files = Array.from(e.dataTransfer?.files ?? []).filter(isAudioFile)
+      void files.reduce((p, f) => p.then(() => onFile(f)), Promise.resolve())
     }
     window.addEventListener('dragover', prevent)
     window.addEventListener('drop', onDrop)
