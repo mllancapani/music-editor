@@ -7,7 +7,9 @@ import { useProjectStore } from '../../state/projectStore'
 import './TransportBar.css'
 
 export function TransportBar() {
-  const { isPlaying, loading, tracks, pxPerSec, importFile, togglePlay, stop, zoomIn, zoomOut } = useProjectStore()
+  const { isPlaying, isLooping, loading, tracks, pxPerSec, importFile, togglePlay, toggleLoop, stop, zoomIn, zoomOut } =
+    useProjectStore()
+  const hasSelection = useProjectStore((s) => !!s.selection && s.selection.start !== s.selection.end)
   const duration = useProjectStore((s) => s.duration())
   const inputRef = useRef<HTMLInputElement>(null)
   const [time, setTime] = useState(0)
@@ -43,6 +45,14 @@ export function TransportBar() {
         </button>
         <button onClick={stop} disabled={!hasAudio}>
           Detener
+        </button>
+        <button
+          className={isLooping ? 'active' : ''}
+          onClick={toggleLoop}
+          disabled={!hasAudio || (!hasSelection && !isLooping)}
+          title="Repite la selección hasta detenerla (botón o Espacio)"
+        >
+          Loop
         </button>
       </div>
       <span className="time">

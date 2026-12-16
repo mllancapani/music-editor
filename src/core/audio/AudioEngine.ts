@@ -1,4 +1,5 @@
-import { isAudible, type Id, type Track } from '../model/types'
+import type { StretchNode } from 'signalsmith-stretch'
+import { isAudible, type Clip, type Id, type Track } from '../model/types'
 import { PitchShifter } from './PitchShifter'
 
 type Listener = () => void
@@ -8,6 +9,8 @@ type Listener = () => void
  * compensate their own latency, so every track starts sample-aligned.
  */
 const START_LEAD = 0.15
+/** How early the next loop pass is scheduled before the current one ends. */
+const LOOP_LOOKAHEAD = 0.4
 
 /**
  * Owns the Web Audio graph and the transport (play/pause/seek).
@@ -28,6 +31,8 @@ export class AudioEngine {
   private duration = 0
   /** When playing a range: where the playhead returns once it ends. */
   private rangeStart: number | null = null
+  private looping = false
+  private loopTimer: ReturnType<typeof setInterval> | null = null
   /** Increments on every play/stop so stale async plays can bail out. */
   private generation = 0
   private listeners = new Set<Listener>()
@@ -50,8 +55,17 @@ export class AudioEngine {
     return this.playing
   }
 
+  get isLooping(): boolean {
+    return this.playing && this.looping
+  }
+
   get currentTime(): number {
     if (!this.playing) return this.offset
+    if (this.looping) {
+      const length = this.duration - this.offset
+      const elapsed = Math.max(0, this.context.currentTime - this.startedAt)
+      return this.offset + (length > 0 ? elapsed % length : 0)
+    }
     const t = this.offset + this.context.currentTime - this.startedAt
     return Math.max(this.offset, Math.min(this.duration, t))
   }
@@ -63,9 +77,10 @@ export class AudioEngine {
 
   /**
    * Plays from the current position. With `range`, playback starts at
-   * `range.start`, ends at `range.end` and the playhead returns to the start.
+   * `range.start` and ends at `range.end`; the playhead then returns to the
+   * start, or with `range.loop` the range repeats until paused.
    */
-  async play(tracks: Track[], range?: { start: number; end: number }): Promise<void> {
+  async play(tracks: Track[], range?: { start: number; end: number; loop?: boolean }): Promise<void> {
     const ctx = this.context
     const gen = ++this.generation
     if (ctx.state === 'suspended') await ctx.resume()
@@ -73,6 +88,7 @@ export class AudioEngine {
 
     if (range) this.offset = range.start
     this.rangeStart = range ? range.start : null
+    this.looping = !!range?.loop
     this.duration = range ? Math.min(range.end, projectDuration(tracks)) : projectDuration(tracks)
     if (this.offset >= this.duration) this.offset = 0
     this.playing = true
@@ -90,35 +106,35 @@ export class AudioEngine {
     const startAt = ctx.currentTime + START_LEAD
     this.startedAt = startAt
     this.trackGains.clear()
-
     for (const track of tracks) {
       const gain = ctx.createGain()
+      // Inaudible tracks still play into a zero gain so mute/solo toggle live.
       gain.gain.value = isAudible(track, tracks) ? track.gain : 0
       gain.connect(this.master!)
       this.trackGains.set(track.id, gain)
-      // Inaudible tracks still play into a zero gain so mute/solo toggle live.
-
-      for (const clip of track.clips) {
-        const clipEnd = clip.startTime + clip.buffer.duration
-        if (clipEnd <= this.offset) continue
-        const when = startAt + Math.max(0, clip.startTime - this.offset)
-        const clipOffset = Math.max(0, this.offset - clip.startTime)
-        const node = nodes.get(clip)
-
-        if (node) {
-          node.connect(gain)
-          PitchShifter.play(node, when, clipOffset, track.pitch)
-        } else {
-          const src = ctx.createBufferSource()
-          src.buffer = clip.buffer
-          src.connect(gain)
-          src.start(when, clipOffset)
-          this.sources.push(src)
-        }
-      }
+      for (const node of track.clips.map((c) => nodes.get(c))) node?.connect(gain)
     }
 
-    // Stop the transport when the last clip ends.
+    const from = this.offset
+    const to = this.duration
+    this.scheduleWindow(tracks, nodes, from, to, startAt)
+
+    if (this.looping) {
+      // Queue each next pass shortly before the current one ends, so passes
+      // join sample-accurately with no gap.
+      const length = to - from
+      let nextAt = startAt + length
+      this.loopTimer = setInterval(() => {
+        if (gen !== this.generation) return
+        while (ctx.currentTime > nextAt - LOOP_LOOKAHEAD) {
+          this.scheduleWindow(tracks, nodes, from, to, nextAt)
+          nextAt += length
+        }
+      }, 50)
+      return
+    }
+
+    // Stop the transport when the range (or the last clip) ends.
     const timer = ctx.createConstantSource()
     timer.onended = () => {
       if (gen !== this.generation || !this.playing) return
@@ -127,13 +143,49 @@ export class AudioEngine {
       this.halt()
     }
     timer.start()
-    timer.stop(startAt + this.duration - this.offset)
+    timer.stop(startAt + to - from)
     this.sources.push(timer)
   }
 
+  /** Schedules timeline `[from, to)` to sound starting at context time `when`. */
+  private scheduleWindow(
+    tracks: Track[],
+    nodes: Map<Clip, StretchNode>,
+    from: number,
+    to: number,
+    when: number,
+  ): void {
+    const ctx = this.context
+    for (const track of tracks) {
+      const gain = this.trackGains.get(track.id)!
+      for (const clip of track.clips) {
+        const clipEnd = clip.startTime + clip.buffer.duration
+        if (clipEnd <= from || clip.startTime >= to) continue
+        const at = when + Math.max(0, clip.startTime - from)
+        const clipOffset = Math.max(0, from - clip.startTime)
+        const node = nodes.get(clip)
+        if (node) {
+          PitchShifter.play(node, at, clipOffset, track.pitch)
+          continue
+        }
+        const src = ctx.createBufferSource()
+        src.buffer = clip.buffer
+        src.connect(gain)
+        // Bounded duration so loop passes don't overlap.
+        src.start(at, clipOffset, Math.min(clipEnd, to) - Math.max(clip.startTime, from))
+        src.onended = () => {
+          src.disconnect()
+          this.sources = this.sources.filter((s) => s !== src)
+        }
+        this.sources.push(src)
+      }
+    }
+  }
+
+  /** Pauses at the playhead; a loop stops back at its start. */
   pause(): void {
     if (!this.playing) return
-    this.offset = this.currentTime
+    this.offset = this.looping && this.rangeStart !== null ? this.rangeStart : this.currentTime
     this.halt()
   }
 
@@ -181,6 +233,9 @@ export class AudioEngine {
   }
 
   private stopSources(): void {
+    if (this.loopTimer) clearInterval(this.loopTimer)
+    this.loopTimer = null
+    this.looping = false
     for (const src of this.sources) {
       src.onended = null
       try {

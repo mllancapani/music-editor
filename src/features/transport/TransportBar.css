@@ -21,3 +21,7 @@
   min-width: 64px;
   text-align: center;
 }
+.transport button.active {
+  background: var(--accent);
+  color: #1a202c;
+}

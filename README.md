@@ -64,6 +64,7 @@ Principios:
 | Borrar selección | Supr o Retroceso |
 | Deshacer / rehacer | Ctrl+Z / Ctrl+Shift+Z o Ctrl+Y |
 | Quitar selección | Esc |
+| Loop de la selección | Botón **Loop** (se detiene con el mismo botón o Espacio) |
 | Zoom (hasta 4 px por muestra) | Ctrl+rueda o botones − + |
 
 **Duración…** (con una selección): escribe la duración final en segundos (acepta coma, p. ej. `2,555`) y elige *Velocidad* (cambia tono y duración juntos) o *Solo tempo* (mantiene el tono). El audio que sigue se corre para cerrar o abrir el espacio. Rango: 0,25x a 4x.

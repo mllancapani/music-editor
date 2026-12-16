@@ -42,11 +42,14 @@ interface ProjectState {
   /** View-only lane heights in px, keyed by track (not part of undo). */
   trackHeights: Record<Id, number>
   isPlaying: boolean
+  isLooping: boolean
   loading: boolean
   error: string | null
 
   importFile: (file: File) => Promise<void>
   togglePlay: () => void
+  /** Loops the selection until stopped (this button or Space). */
+  toggleLoop: () => void
   stop: () => void
   seek: (time: number) => void
   setZoom: (pxPerSec: number) => void
@@ -148,6 +151,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     pxPerSec: 50,
     trackHeights: {},
     isPlaying: false,
+    isLooping: false,
     loading: false,
     error: null,
 
@@ -172,6 +176,12 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       if (!sel) return void audioEngine.play(tracks)
       const end = PLAY_SELECTION_ONLY ? sel.end : projectDuration(tracks)
       void audioEngine.play(tracks, { start: sel.start, end })
+    },
+    toggleLoop: () => {
+      if (audioEngine.isPlaying) return audioEngine.pause()
+      const sel = activeSelection()
+      if (!sel) return
+      void audioEngine.play(get().tracks, { start: sel.start, end: sel.end, loop: true })
     },
     stop: () => audioEngine.stop(),
     seek: (time) => audioEngine.seek(time, get().tracks),
@@ -296,4 +306,6 @@ export const useProjectStore = create<ProjectState>((set, get) => {
 })
 
 // Mirror engine transport state into the store for the UI.
-audioEngine.subscribe(() => useProjectStore.setState({ isPlaying: audioEngine.isPlaying }))
+audioEngine.subscribe(() =>
+  useProjectStore.setState({ isPlaying: audioEngine.isPlaying, isLooping: audioEngine.isLooping }),
+)
