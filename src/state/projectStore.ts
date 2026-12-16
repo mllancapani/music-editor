@@ -38,6 +38,8 @@ interface ProjectState {
   canRedo: boolean
   /** Horizontal zoom in pixels per second of audio. */
   pxPerSec: number
+  /** View-only lane heights in px, keyed by track (not part of undo). */
+  trackHeights: Record<Id, number>
   isPlaying: boolean
   loading: boolean
   error: string | null
@@ -70,7 +72,15 @@ interface ProjectState {
   updateTrack: (id: Id, patch: Partial<Pick<Track, 'name' | 'gain' | 'muted' | 'solo' | 'pitch'>>) => void
   removeTrack: (id: Id) => void
   moveClip: (trackId: Id, clipId: Id, startTime: number, final?: boolean) => void
+  setTrackHeight: (id: Id, height: number) => void
 }
+
+export const DEFAULT_TRACK_HEIGHT = 140
+export const MIN_TRACK_HEIGHT = 60
+export const MAX_TRACK_HEIGHT = 600
+
+/** Space with a selection plays only the selected range. */
+const PLAY_SELECTION_ONLY = true
 
 const history = new History<Track[]>()
 let lastMix = { key: '', time: 0 }
@@ -130,6 +140,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     canUndo: false,
     canRedo: false,
     pxPerSec: 50,
+    trackHeights: {},
     isPlaying: false,
     loading: false,
     error: null,
@@ -147,9 +158,14 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       }
     },
 
+    /** With a selection, always (re)starts from its start; otherwise resumes. */
     togglePlay: () => {
-      if (audioEngine.isPlaying) audioEngine.pause()
-      else void audioEngine.play(get().tracks)
+      if (audioEngine.isPlaying) return audioEngine.pause()
+      const { tracks } = get()
+      const sel = activeSelection()
+      if (!sel) return void audioEngine.play(tracks)
+      const end = PLAY_SELECTION_ONLY ? sel.end : projectDuration(tracks)
+      void audioEngine.play(tracks, { start: sel.start, end })
     },
     stop: () => audioEngine.stop(),
     seek: (time) => audioEngine.seek(time, get().tracks),
@@ -237,6 +253,14 @@ export const useProjectStore = create<ProjectState>((set, get) => {
         selection?.trackId === id ? { selection: null } : {},
       )
     },
+
+    setTrackHeight: (id, height) =>
+      set((s) => ({
+        trackHeights: {
+          ...s.trackHeights,
+          [id]: Math.round(Math.min(MAX_TRACK_HEIGHT, Math.max(MIN_TRACK_HEIGHT, height))),
+        },
+      })),
 
     /** Moves a clip without recording; call beginGesture when the drag starts. */
     moveClip: (trackId, clipId, startTime, final = false) => {

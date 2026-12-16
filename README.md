@@ -59,14 +59,14 @@ Principios:
 
 | Acción | Atajo |
 | --- | --- |
-| Reproducir / pausa | Espacio |
+| Reproducir / pausa | Espacio (con selección: reproduce solo el área desde su inicio) |
 | Cortar / copiar / pegar | Ctrl+X / Ctrl+C / Ctrl+V |
 | Borrar selección | Supr o Retroceso |
 | Deshacer / rehacer | Ctrl+Z / Ctrl+Shift+Z o Ctrl+Y |
 | Quitar selección | Esc |
 | Zoom (hasta 4 px por muestra) | Ctrl+rueda o botones − + |
 
-Pegar sin selección inserta en el cursor; con selección, la reemplaza. Doble clic en un deslizador lo vuelve a su valor por defecto.
+Pegar sin selección inserta en el cursor; con selección, la reemplaza. Doble clic en un deslizador lo vuelve a su valor por defecto. Arrastra el borde inferior de una pista para cambiar su alto (doble clic lo restablece).
 3. ✅ Multipista: añadir varias pistas (botón, selección múltiple o arrastrar), mover clips por su barra superior, volumen, mute, solo y pitch por pista (±12 semitonos sin cambiar el tempo). Pegar sobre espacio vacío crea un clip nuevo.
 4. ✅ Exportar: MP3 (128–320 kbps) o WAV (16/24 bits), con normalización opcional a -1 dB. La mezcla se renderiza offline respetando volumen, mute/solo y pitch; el MP3 se codifica en un Web Worker y el archivo se guarda con el diálogo nativo de Windows.
 

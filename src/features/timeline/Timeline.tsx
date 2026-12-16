@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { audioEngine } from '../../core/audio/AudioEngine'
 import { useAnimationFrame } from '../../lib/useAnimationFrame'
-import { TAIL_SECONDS, useProjectStore } from '../../state/projectStore'
+import { DEFAULT_TRACK_HEIGHT, TAIL_SECONDS, useProjectStore } from '../../state/projectStore'
 import { TrackHeader } from '../mixer/TrackHeader'
 import { drawClips } from './drawWaveform'
 import './Timeline.css'
 
-export const TRACK_HEIGHT = 140
 const CLIP_BAR_HEIGHT = 18
 
 /**
@@ -26,6 +25,11 @@ export function Timeline() {
   const beginGesture = useProjectStore((s) => s.beginGesture)
   const duration = useProjectStore((s) => s.duration())
   const hasTracks = tracks.length > 0
+  const trackHeights = useProjectStore((s) => s.trackHeights)
+  const setTrackHeight = useProjectStore((s) => s.setTrackHeight)
+  const heights = tracks.map((t) => trackHeights[t.id] ?? DEFAULT_TRACK_HEIGHT)
+  const tops = heights.map((_, i) => heights.slice(0, i).reduce((a, b) => a + b, 0))
+  const heightsKey = heights.join()
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const headersRef = useRef<HTMLDivElement>(null)
@@ -68,12 +72,13 @@ export function Timeline() {
       const canvas = canvasRefs.current[i]
       if (!canvas || viewWidth === 0) return
       canvas.width = Math.floor(viewWidth * dpr)
-      canvas.height = Math.floor(TRACK_HEIGHT * dpr)
+      const height = useProjectStore.getState().trackHeights[track.id] ?? DEFAULT_TRACK_HEIGHT
+      canvas.height = Math.floor(height * dpr)
       const ctx = canvas.getContext('2d')
       if (!ctx) return
-      drawClips(ctx, track.clips, { startTime: scrollLeft / pxPerSec, pxPerSec, width: viewWidth, height: TRACK_HEIGHT }, dpr)
+      drawClips(ctx, track.clips, { startTime: scrollLeft / pxPerSec, pxPerSec, width: viewWidth, height }, dpr)
     })
-  }, [tracks, pxPerSec, scrollLeft, viewWidth])
+  }, [tracks, pxPerSec, scrollLeft, viewWidth, heightsKey])
 
   const updatePlayhead = useCallback(() => {
     const el = scrollRef.current
@@ -169,6 +174,34 @@ export function Timeline() {
     window.addEventListener('mouseup', onUp)
   }
 
+  /** Drag the border under a track to resize it. */
+  const onResizeMouseDown = (e: React.MouseEvent, trackId: string, startHeight: number) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const startY = e.clientY
+    const onMove = (ev: MouseEvent) => setTrackHeight(trackId, startHeight + ev.clientY - startY)
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      document.body.classList.remove('resizing-rows')
+    }
+    document.body.classList.add('resizing-rows')
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
+
+  const resizeHandle = (trackId: string, i: number) => (
+    <div
+      key={`resize-${trackId}`}
+      className="row-resize"
+      style={{ top: tops[i] + heights[i] - 3 }}
+      title="Arrastra para cambiar el alto de la pista"
+      onMouseDown={(e) => onResizeMouseDown(e, trackId, heights[i])}
+      onDoubleClick={() => setTrackHeight(trackId, DEFAULT_TRACK_HEIGHT)}
+    />
+  )
+
   if (!hasTracks) {
     return <div className="timeline-empty">Abre o arrastra uno o más MP3 para empezar</div>
   }
@@ -178,9 +211,12 @@ export function Timeline() {
   return (
     <div className="timeline">
       <div ref={headersRef} className="track-headers">
-        {tracks.map((t) => (
-          <TrackHeader key={t.id} track={t} height={TRACK_HEIGHT} />
-        ))}
+        <div className="track-headers-inner">
+          {tracks.map((t, i) => (
+            <TrackHeader key={t.id} track={t} height={heights[i]} />
+          ))}
+          {tracks.map((t, i) => resizeHandle(t.id, i))}
+        </div>
       </div>
       <div
         ref={scrollRef}
@@ -198,7 +234,7 @@ export function Timeline() {
                 canvasRefs.current[i] = c
               }}
               className="track-lane"
-              style={{ width: viewWidth, height: TRACK_HEIGHT }}
+              style={{ width: viewWidth, height: heights[i] }}
               onMouseDown={(e) => onLaneMouseDown(e, t.id)}
             />
           ))}
@@ -215,8 +251,8 @@ export function Timeline() {
                   style={{
                     left: start * pxPerSec,
                     width: Math.max(1, (end - start) * pxPerSec),
-                    top: i * TRACK_HEIGHT,
-                    height: TRACK_HEIGHT,
+                    top: tops[i],
+                    height: heights[i],
                   }}
                 />
               )
@@ -230,7 +266,7 @@ export function Timeline() {
                 style={{
                   left: c.startTime * pxPerSec,
                   width: Math.max(4, c.buffer.duration * pxPerSec),
-                  top: i * TRACK_HEIGHT,
+                  top: tops[i],
                   height: CLIP_BAR_HEIGHT,
                 }}
                 onMouseDown={(e) => onClipMouseDown(e, t.id, c.id, c.startTime)}
@@ -239,6 +275,7 @@ export function Timeline() {
               </div>
             )),
           )}
+          {tracks.map((t, i) => resizeHandle(t.id, i))}
           <div ref={playheadRef} className="playhead" />
         </div>
       </div>

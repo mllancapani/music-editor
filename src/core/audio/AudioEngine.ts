@@ -26,6 +26,8 @@ export class AudioEngine {
   private offset = 0
   private playing = false
   private duration = 0
+  /** When playing a range: where the playhead returns once it ends. */
+  private rangeStart: number | null = null
   /** Increments on every play/stop so stale async plays can bail out. */
   private generation = 0
   private listeners = new Set<Listener>()
@@ -59,13 +61,19 @@ export class AudioEngine {
     return () => this.listeners.delete(listener)
   }
 
-  async play(tracks: Track[]): Promise<void> {
+  /**
+   * Plays from the current position. With `range`, playback starts at
+   * `range.start`, ends at `range.end` and the playhead returns to the start.
+   */
+  async play(tracks: Track[], range?: { start: number; end: number }): Promise<void> {
     const ctx = this.context
     const gen = ++this.generation
     if (ctx.state === 'suspended') await ctx.resume()
     this.stopSources()
 
-    this.duration = projectDuration(tracks)
+    if (range) this.offset = range.start
+    this.rangeStart = range ? range.start : null
+    this.duration = range ? Math.min(range.end, projectDuration(tracks)) : projectDuration(tracks)
     if (this.offset >= this.duration) this.offset = 0
     this.playing = true
     this.emit()
@@ -113,7 +121,10 @@ export class AudioEngine {
     // Stop the transport when the last clip ends.
     const timer = ctx.createConstantSource()
     timer.onended = () => {
-      if (gen === this.generation && this.playing) this.stop()
+      if (gen !== this.generation || !this.playing) return
+      if (this.rangeStart === null) return this.stop()
+      this.offset = this.rangeStart
+      this.halt()
     }
     timer.start()
     timer.stop(startAt + this.duration - this.offset)
@@ -134,6 +145,7 @@ export class AudioEngine {
   /** Moves the playhead; restarts playback from the new position if playing. */
   seek(time: number, tracks: Track[]): void {
     const wasPlaying = this.playing
+    this.rangeStart = null
     if (wasPlaying) this.offset = this.currentTime
     this.generation++
     this.playing = false
