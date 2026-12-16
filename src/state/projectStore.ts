@@ -14,8 +14,21 @@ import { History } from '../core/history/History'
 import { createId, createTrack, type Id, type Track } from '../core/model/types'
 
 export const MIN_ZOOM = 1 // px per second
-export const MAX_ZOOM = 2000
 const ZOOM_STEP = 1.5
+/** Empty room after the last clip so clips can be dragged further right. */
+export const TAIL_SECONDS = 30
+/** Browsers cap element width (~33M px in Chromium); stay well below it. */
+const MAX_CONTENT_PX = 16_000_000
+/** Deepest zoom shows 4 px per audio sample. */
+const PX_PER_SAMPLE = 4
+
+/** Deepest zoom allowed for the current project (px per second). */
+export function maxZoomFor(tracks: Track[]): number {
+  const clips = tracks.flatMap((t) => t.clips)
+  const sampleRate = clips[0]?.buffer.sampleRate ?? 48000
+  const duration = projectDuration(tracks) + TAIL_SECONDS
+  return Math.max(2000, Math.min(sampleRate * PX_PER_SAMPLE, MAX_CONTENT_PX / duration))
+}
 
 interface ProjectState {
   tracks: Track[]
@@ -59,11 +72,12 @@ interface ProjectState {
   moveClip: (trackId: Id, clipId: Id, startTime: number, final?: boolean) => void
 }
 
-const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z))
 const history = new History<Track[]>()
 let lastMix = { key: '', time: 0 }
 
 export const useProjectStore = create<ProjectState>((set, get) => {
+  const clampZoom = (z: number) => Math.min(maxZoomFor(get().tracks), Math.max(MIN_ZOOM, z))
+
   /** Commits a new track list as one undoable step and keeps playback in sync. */
   const commit = (tracks: Track[] | null, patch: Partial<ProjectState> = {}, playhead?: number) => {
     if (!tracks) return

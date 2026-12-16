@@ -40,12 +40,58 @@ export function drawClips(ctx: CanvasRenderingContext2D, clips: Clip[], vp: View
     const samplesPerPixel = buffer.sampleRate / pxPerSec
     const startSample = (x0 - clipX) * samplesPerPixel
     const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i))
+
+    // Zoomed past one sample per pixel: draw the actual sample curve.
+    if (samplesPerPixel < 1) {
+      drawSamples(ctx, channels, clipX, x0, x1, samplesPerPixel, mid, dpr)
+      continue
+    }
+
     const { min, max } = computePeaks(channels, startSample, samplesPerPixel, x1 - x0)
 
     for (let i = 0; i < x1 - x0; i++) {
       const top = mid - max[i] * mid
       const bottom = mid - min[i] * mid
       ctx.fillRect(x0 + i, top, 1, Math.max(1, bottom - top))
+    }
+  }
+}
+
+function drawSamples(
+  ctx: CanvasRenderingContext2D,
+  channels: Float32Array[],
+  clipX: number,
+  x0: number,
+  x1: number,
+  samplesPerPixel: number,
+  mid: number,
+  dpr: number,
+): void {
+  const first = Math.max(0, Math.floor((x0 - clipX) * samplesPerPixel))
+  const last = Math.min(channels[0].length - 1, Math.ceil((x1 - clipX) * samplesPerPixel))
+  const pxPerSample = 1 / samplesPerPixel
+  const valueAt = (i: number) => {
+    let v = 0
+    for (const ch of channels) v += ch[i]
+    return v / channels.length
+  }
+
+  ctx.strokeStyle = WAVE_COLOR
+  ctx.lineWidth = Math.max(1, dpr)
+  ctx.beginPath()
+  for (let i = first; i <= last; i++) {
+    const x = clipX + i * pxPerSample
+    const y = mid - valueAt(i) * mid
+    if (i === first) ctx.moveTo(x, y)
+    else ctx.lineTo(x, y)
+  }
+  ctx.stroke()
+
+  // Sample points once they are far enough apart to tell apart.
+  if (pxPerSample >= 6 * dpr) {
+    const r = 1.5 * dpr
+    for (let i = first; i <= last; i++) {
+      ctx.fillRect(clipX + i * pxPerSample - r, mid - valueAt(i) * mid - r, r * 2, r * 2)
     }
   }
 }

@@ -52,7 +52,7 @@ export function TransportBar() {
         <button onClick={zoomOut} disabled={!hasAudio} title="Ctrl + rueda">
           −
         </button>
-        <span className="zoom">{Math.round(pxPerSec)} px/s</span>
+        <span className="zoom">{pxPerSec >= 10_000 ? `${(pxPerSec / 1000).toFixed(0)}k` : Math.round(pxPerSec)} px/s</span>
         <button onClick={zoomIn} disabled={!hasAudio} title="Ctrl + rueda">
           +
         </button>

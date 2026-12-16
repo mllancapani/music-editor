@@ -53,7 +53,7 @@ Principios:
 ## Hoja de ruta
 
 1. ✅ Base: abrir MP3, onda con zoom (botones o Ctrl+rueda), reproducir, buscar con clic, espacio = play/pausa
-2. ✅ Edición: arrastrar para seleccionar (Shift+clic extiende), cortar/copiar/pegar/borrar, fade in/out, deshacer/rehacer
+2. ✅ Edición: arrastrar para seleccionar (Shift+clic o Shift+arrastrar mueve el borde más cercano), cortar/copiar/pegar/borrar, fade in/out, deshacer/rehacer
 
 ## Atajos
 
@@ -64,7 +64,7 @@ Principios:
 | Borrar selección | Supr o Retroceso |
 | Deshacer / rehacer | Ctrl+Z / Ctrl+Shift+Z o Ctrl+Y |
 | Quitar selección | Esc |
-| Zoom | Ctrl+rueda |
+| Zoom (hasta 4 px por muestra) | Ctrl+rueda o botones − + |
 
 Pegar sin selección inserta en el cursor; con selección, la reemplaza. Doble clic en un deslizador lo vuelve a su valor por defecto.
 3. ✅ Multipista: añadir varias pistas (botón, selección múltiple o arrastrar), mover clips por su barra superior, volumen, mute, solo y pitch por pista (±12 semitonos sin cambiar el tempo). Pegar sobre espacio vacío crea un clip nuevo.

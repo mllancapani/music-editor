@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { audioEngine } from '../../core/audio/AudioEngine'
 import { useAnimationFrame } from '../../lib/useAnimationFrame'
-import { useProjectStore } from '../../state/projectStore'
+import { TAIL_SECONDS, useProjectStore } from '../../state/projectStore'
 import { TrackHeader } from '../mixer/TrackHeader'
 import { drawClips } from './drawWaveform'
 import './Timeline.css'
 
 export const TRACK_HEIGHT = 140
 const CLIP_BAR_HEIGHT = 18
-/** Empty room after the last clip so clips can be dragged further right. */
-const TAIL_SECONDS = 30
 
 /**
  * Virtualized timeline: the scroll container holds a spacer as wide as the
@@ -45,12 +43,21 @@ export function Timeline() {
     return () => ro.disconnect()
   }, [hasTracks])
 
-  // Keep the time under the cursor fixed after a wheel zoom.
+  // Keep a point fixed while zooming: the mouse position for Ctrl+wheel,
+  // otherwise the playhead if it is on screen, else the view centre.
+  const prevZoom = useRef(pxPerSec)
   useLayoutEffect(() => {
     const el = scrollRef.current
-    const anchor = pendingAnchor.current
-    if (!el || !anchor) return
+    const prev = prevZoom.current
+    prevZoom.current = pxPerSec
+    if (!el || prev === pxPerSec) return
+    let anchor = pendingAnchor.current
     pendingAnchor.current = null
+    if (!anchor) {
+      const headX = audioEngine.currentTime * prev - el.scrollLeft
+      const x = headX >= 0 && headX <= el.clientWidth ? headX : el.clientWidth / 2
+      anchor = { time: (el.scrollLeft + x) / prev, x }
+    }
     el.scrollLeft = anchor.time * pxPerSec - anchor.x
     setScrollLeft(el.scrollLeft)
   }, [pxPerSec])
@@ -115,10 +122,18 @@ export function Timeline() {
     e.preventDefault()
     const startX = e.clientX
     const prev = useProjectStore.getState().selection
-    const anchor = e.shiftKey && prev?.trackId === trackId ? prev.start : timeAt(e.clientX)
+    const t = timeAt(e.clientX)
+    // Shift extends the edge closest to the click: right of the selection's
+    // middle moves the right edge, left of it moves the left edge.
+    let anchor = t
+    if (e.shiftKey && prev?.trackId === trackId) {
+      const lo = Math.min(prev.start, prev.end)
+      const hi = Math.max(prev.start, prev.end)
+      anchor = t >= (lo + hi) / 2 ? lo : hi
+    }
     let dragging = e.shiftKey
 
-    if (e.shiftKey) setSelection({ trackId, start: anchor, end: timeAt(e.clientX) })
+    if (e.shiftKey) setSelection({ trackId, start: anchor, end: t })
 
     const onMove = (ev: MouseEvent) => {
       if (!dragging && Math.abs(ev.clientX - startX) < 3) return
