@@ -10,6 +10,7 @@ import {
   toClipRange,
   type Selection,
 } from '../core/edit/trackEdit'
+import { stretchRange, type StretchMode } from '../core/edit/timeStretch'
 import { History } from '../core/history/History'
 import { createId, createTrack, type Id, type Track } from '../core/model/types'
 
@@ -73,6 +74,11 @@ interface ProjectState {
   removeTrack: (id: Id) => void
   moveClip: (trackId: Id, clipId: Id, startTime: number, final?: boolean) => void
   setTrackHeight: (id: Id, height: number) => void
+  /**
+   * Re-renders the selection to last `newDuration` seconds. Audio after it
+   * moves to close (or open) the gap.
+   */
+  changeSelectionDuration: (newDuration: number, mode: StretchMode) => Promise<void>
 }
 
 export const DEFAULT_TRACK_HEIGHT = 140
@@ -252,6 +258,21 @@ export const useProjectStore = create<ProjectState>((set, get) => {
         get().tracks.filter((t) => t.id !== id),
         selection?.trackId === id ? { selection: null } : {},
       )
+    },
+
+    changeSelectionDuration: async (newDuration, mode) => {
+      const sel = activeSelection()
+      const track = sel && get().tracks.find((t) => t.id === sel.trackId)
+      const clip = sel && track && clipAt(track, sel.start)
+      if (!sel || !clip) return
+      // Clamp the selection to the clip it starts in.
+      const start = sel.start - clip.startTime
+      const end = Math.min(sel.end, clip.startTime + clip.buffer.duration) - clip.startTime
+      const stretched = await stretchRange(clip.buffer, start, end, newDuration, mode)
+      const next = editClipAt(get().tracks, sel.trackId, sel.start, (pcm, c) =>
+        replace(pcm, toClipRange(c, sel.start, clip.startTime + end), stretched),
+      )
+      commit(next, { selection: { trackId: sel.trackId, start: sel.start, end: sel.start + pcmDuration(stretched) } })
     },
 
     setTrackHeight: (id, height) =>

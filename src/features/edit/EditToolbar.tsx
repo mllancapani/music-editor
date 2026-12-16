@@ -1,12 +1,15 @@
+import { useState } from 'react'
 import { normalizeSelection, selectionLength } from '../../core/edit/trackEdit'
 import { formatTime } from '../../lib/format'
 import { useProjectStore } from '../../state/projectStore'
+import { DurationDialog } from './DurationDialog'
 import './EditToolbar.css'
 
 const mod = navigator.platform.toLowerCase().includes('mac') ? '⌘' : 'Ctrl+'
 
 export function EditToolbar() {
   const s = useProjectStore()
+  const [resizing, setResizing] = useState(false)
   if (s.tracks.length === 0) return null
 
   const hasSel = selectionLength(s.selection) > 0
@@ -43,7 +46,11 @@ export function EditToolbar() {
         <button onClick={s.fadeOut} disabled={!hasSel}>
           Fade out
         </button>
+        <button onClick={() => setResizing(true)} disabled={!hasSel} title="Cambiar duración (velocidad o tempo)">
+          Duración…
+        </button>
       </div>
+      {resizing && <DurationDialog onClose={() => setResizing(false)} />}
       <span className="selection-info">
         {sel
           ? `Selección: ${formatTime(sel.start)} – ${formatTime(sel.end)} (${(sel.end - sel.start).toFixed(3)} s)`

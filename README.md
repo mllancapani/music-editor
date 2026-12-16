@@ -66,6 +66,8 @@ Principios:
 | Quitar selección | Esc |
 | Zoom (hasta 4 px por muestra) | Ctrl+rueda o botones − + |
 
+**Duración…** (con una selección): escribe la duración final en segundos (acepta coma, p. ej. `2,555`) y elige *Velocidad* (cambia tono y duración juntos) o *Solo tempo* (mantiene el tono). El audio que sigue se corre para cerrar o abrir el espacio. Rango: 0,25x a 4x.
+
 Pegar sin selección inserta en el cursor; con selección, la reemplaza. Doble clic en un deslizador lo vuelve a su valor por defecto. Arrastra el borde inferior de una pista para cambiar su alto (doble clic lo restablece).
 3. ✅ Multipista: añadir varias pistas (botón, selección múltiple o arrastrar), mover clips por su barra superior, volumen, mute, solo y pitch por pista (±12 semitonos sin cambiar el tempo). Pegar sobre espacio vacío crea un clip nuevo.
 4. ✅ Exportar: MP3 (128–320 kbps) o WAV (16/24 bits), con normalización opcional a -1 dB. La mezcla se renderiza offline respetando volumen, mute/solo y pitch; el MP3 se codifica en un Web Worker y el archivo se guarda con el diálogo nativo de Windows.
