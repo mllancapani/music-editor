@@ -91,7 +91,12 @@ export const MAX_TRACK_HEIGHT = 600
 /** Space with a selection plays only the selected range. */
 const PLAY_SELECTION_ONLY = true
 
-const history = new History<Track[]>()
+/** Undo snapshots keep the selection too, so undo puts it back where it was. */
+interface Snapshot {
+  tracks: Track[]
+  selection: Selection | null
+}
+const history = new History<Snapshot>()
 let lastMix = { key: '', time: 0 }
 
 export const useProjectStore = create<ProjectState>((set, get) => {
@@ -100,7 +105,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
   /** Commits a new track list as one undoable step and keeps playback in sync. */
   const commit = (tracks: Track[] | null, patch: Partial<ProjectState> = {}, playhead?: number) => {
     if (!tracks) return
-    history.push(get().tracks)
+    history.push(snapshot())
     set({ tracks, canUndo: history.canUndo, canRedo: history.canRedo, error: null, ...patch })
     audioEngine.seek(playhead ?? Math.min(audioEngine.currentTime, projectDuration(tracks)), tracks)
     audioEngine.release(tracks)
@@ -127,10 +132,13 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     return true
   }
 
-  const restore = (tracks: Track[] | undefined) => {
-    if (!tracks) return
+  const snapshot = (): Snapshot => ({ tracks: get().tracks, selection: get().selection })
+
+  const restore = (snap: Snapshot | undefined) => {
+    if (!snap) return
+    const { tracks, selection } = snap
     lastMix = { key: '', time: 0 }
-    set({ tracks, selection: null, canUndo: history.canUndo, canRedo: history.canRedo })
+    set({ tracks, selection, canUndo: history.canUndo, canRedo: history.canRedo })
     audioEngine.seek(Math.min(audioEngine.currentTime, projectDuration(tracks)), tracks)
     audioEngine.release(tracks)
   }
@@ -242,12 +250,12 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     fadeIn: () => applyToSelection((pcm, range) => fade(pcm, range, 'in')),
     fadeOut: () => applyToSelection((pcm, range) => fade(pcm, range, 'out')),
 
-    undo: () => restore(history.undo(get().tracks)),
-    redo: () => restore(history.redo(get().tracks)),
+    undo: () => restore(history.undo(snapshot())),
+    redo: () => restore(history.redo(snapshot())),
 
     beginGesture: () => {
       lastMix = { key: '', time: 0 }
-      history.push(get().tracks)
+      history.push(snapshot())
       set({ canUndo: history.canUndo, canRedo: history.canRedo })
     },
 
@@ -295,10 +303,20 @@ export const useProjectStore = create<ProjectState>((set, get) => {
 
     /** Moves a clip without recording; call beginGesture when the drag starts. */
     moveClip: (trackId, clipId, startTime, final = false) => {
+      const clip = get().tracks.find((t) => t.id === trackId)?.clips.find((c) => c.id === clipId)
+      if (!clip) return
+      const newStart = Math.max(0, startTime)
+      const delta = newStart - clip.startTime
       const tracks = setTrack(trackId, (t) => ({
         ...t,
-        clips: t.clips.map((c) => (c.id === clipId ? { ...c, startTime: Math.max(0, startTime) } : c)),
+        clips: t.clips.map((c) => (c.id === clipId ? { ...c, startTime: newStart } : c)),
       }))
+      // A selection on this clip travels with it, so it keeps covering the same audio.
+      const sel = get().selection
+      const clipEnd = clip.startTime + clip.buffer.duration
+      if (sel && sel.trackId === trackId && Math.max(sel.start, sel.end) >= clip.startTime && Math.min(sel.start, sel.end) <= clipEnd) {
+        set({ selection: { ...sel, start: sel.start + delta, end: sel.end + delta } })
+      }
       // Rescheduling on every mouse move would stutter; resync once on drop.
       if (final && audioEngine.isPlaying) audioEngine.seek(audioEngine.currentTime, tracks)
     },
