@@ -20,7 +20,7 @@ export function useEditShortcuts(): void {
         escape: () => s.setSelection(null),
         x: mod ? s.cut : undefined,
         c: mod ? s.copy : undefined,
-        v: mod ? s.paste : undefined,
+        v: mod ? (e.shiftKey ? s.pasteMix : s.paste) : undefined,
         z: mod ? (e.shiftKey ? s.redo : s.undo) : undefined,
         y: mod ? s.redo : undefined,
       }

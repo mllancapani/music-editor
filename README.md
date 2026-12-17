@@ -61,6 +61,7 @@ Principios:
 | --- | --- |
 | Reproducir / pausa | Espacio (con selección: reproduce solo el área desde su inicio) |
 | Cortar / copiar / pegar | Ctrl+X / Ctrl+C / Ctrl+V |
+| Pegar encima (mezclar sin desplazar) | Ctrl+Shift+V |
 | Borrar selección | Supr o Retroceso |
 | Deshacer / rehacer | Ctrl+Z / Ctrl+Shift+Z o Ctrl+Y |
 | Quitar selección | Esc |

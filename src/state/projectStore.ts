@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { audioEngine, projectDuration } from '../core/audio/AudioEngine'
-import { fade, insert, remove, replace, slice } from '../core/edit/ops'
+import { fade, insert, mixInto, remove, replace, slice } from '../core/edit/ops'
 import { fromAudioBuffer, pcmDuration, toAudioBuffer, type Pcm } from '../core/edit/pcm'
 import {
   clipAt,
@@ -67,6 +67,8 @@ interface ProjectState {
   cut: () => void
   deleteSelection: () => void
   paste: () => void
+  /** Ctrl+Shift+V: mixes the clipboard over the audio at the selection start or playhead. */
+  pasteMix: () => void
   fadeIn: () => void
   fadeOut: () => void
   undo: () => void
@@ -257,6 +259,24 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       // Inside a clip: splice into it. On empty space: drop a new clip there.
       const next = clipAt(track, at)
         ? editClipAt(tracks, trackId, at, (pcm, clip) => insert(pcm, toClipRange(clip, at, at).start, clipboard))
+        : tracks.map((t) =>
+            t.id !== trackId
+              ? t
+              : { ...t, clips: [...t.clips, { id: createId(), name: 'Clip', buffer: toAudioBuffer(clipboard), startTime: at }] },
+          )
+      commit(next, { selection: { trackId, start: at, end } }, at)
+    },
+
+    pasteMix: () => {
+      const { clipboard, tracks, selection } = get()
+      if (!clipboard || tracks.length === 0) return
+      const sel = activeSelection()
+      const trackId = selection?.trackId ?? tracks[0].id
+      const at = sel ? sel.start : audioEngine.currentTime
+      const track = tracks.find((t) => t.id === trackId)!
+      const end = at + pcmDuration(clipboard)
+      const next = clipAt(track, at)
+        ? editClipAt(tracks, trackId, at, (pcm, clip) => mixInto(pcm, toClipRange(clip, at, at).start, clipboard))
         : tracks.map((t) =>
             t.id !== trackId
               ? t

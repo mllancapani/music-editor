@@ -37,6 +37,13 @@ export function EditToolbar() {
         <button onClick={s.paste} disabled={!s.clipboard} title={`${mod}V · sin selección pega en el cursor`}>
           Pegar
         </button>
+        <button
+          onClick={s.pasteMix}
+          disabled={!s.clipboard}
+          title={`${mod}Shift+V · mezcla lo copiado sobre el audio, sin desplazar nada`}
+        >
+          Pegar encima
+        </button>
         <button onClick={s.deleteSelection} disabled={!hasSel} title="Supr">
           Borrar
         </button>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fade, insert, remove, replace, slice } from './ops'
+import { fade, insert, mixInto, remove, replace, slice } from './ops'
 import type { Pcm } from './pcm'
 
 const pcm = (...chs: number[][]): Pcm => ({ sampleRate: 4, channels: chs.map((c) => Float32Array.from(c)) })
@@ -41,6 +41,16 @@ describe('edit ops', () => {
     const ones = pcm([1, 1, 1, 1, 1])
     expect(arr(fade(ones, { start: 0, end: 5 }, 'in'))).toEqual([0, 0.25, 0.5, 0.75, 1])
     expect(arr(fade(ones, { start: 1, end: 4 }, 'out'))).toEqual([1, 1, 0.5, 0, 1])
+  })
+
+  it('mixInto sums the clip at the position without shifting', () => {
+    const out = mixInto(src, 1, pcm([1, 1], [100, 100]))
+    expect(arr(out)).toEqual([0, 2, 3, 3, 4])
+    expect(arr(out, 1)).toEqual([10, 111, 112, 13, 14])
+  })
+
+  it('mixInto extends the audio when the clip runs past the end', () => {
+    expect(arr(mixInto(src, 4, pcm([1, 1, 1])))).toEqual([0, 1, 2, 3, 5, 1, 1])
   })
 
   it('never mutates its input', () => {

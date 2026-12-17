@@ -84,3 +84,25 @@ export function fade(pcm: Pcm, range: Range, direction: 'in' | 'out', curve: Fad
     return out
   })
 }
+
+/**
+ * Mixes `clip` on top of `pcm` starting at frame `at` (both sound together).
+ * Nothing shifts; the result grows only if the clip runs past the end.
+ * Samples are summed without clamping: export clamps or normalizes.
+ */
+export function mixInto(pcm: Pcm, at: number, clip: Pcm): Pcm {
+  if (clip.sampleRate !== pcm.sampleRate) {
+    throw new Error(`Sample rate mismatch: ${clip.sampleRate} vs ${pcm.sampleRate}`)
+  }
+  const pos = Math.max(0, Math.round(at))
+  return {
+    sampleRate: pcm.sampleRate,
+    channels: pcm.channels.map((d, i) => {
+      const src = clip.channels[Math.min(i, clip.channels.length - 1)]
+      const out = new Float32Array(Math.max(d.length, pos + src.length))
+      out.set(d)
+      for (let j = 0; j < src.length; j++) out[pos + j] += src[j]
+      return out
+    }),
+  }
+}
