@@ -11,12 +11,15 @@ type Status = { kind: 'idle' } | { kind: 'working'; label: string; ratio: number
 const sanitize = (name: string) => name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'mezcla'
 
 export function ExportDialog({ onClose }: { onClose: () => void }) {
-  const tracks = useProjectStore((s) => s.tracks)
+  // Exports the file currently shown.
+  const allTracks = useProjectStore((s) => s.tracks)
+  const activeTrackId = useProjectStore((s) => s.activeTrackId)
+  const tracks = allTracks.filter((t) => t.id === activeTrackId)
   const [kind, setKind] = useState<'wav' | 'mp3'>('mp3')
   const [bitDepth, setBitDepth] = useState<WavBitDepth>(16)
   const [kbps, setKbps] = useState<Mp3Bitrate>(320)
   const [norm, setNorm] = useState(true)
-  const [name, setName] = useState(tracks.length === 1 ? `${tracks[0].name} (edit)` : 'mezcla')
+  const [name, setName] = useState(tracks[0] ? `${tracks[0].name} (edit)` : 'mezcla')
   const [status, setStatus] = useState<Status>({ kind: 'idle' })
   const working = status.kind === 'working'
 
@@ -39,8 +42,8 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="modal-backdrop" onMouseDown={() => !working && onClose()}>
-      <div className="modal" role="dialog" aria-label="Exportar mezcla" onMouseDown={(e) => e.stopPropagation()}>
-        <h2>Exportar mezcla</h2>
+      <div className="modal" role="dialog" aria-label="Exportar archivo" onMouseDown={(e) => e.stopPropagation()}>
+        <h2>Exportar “{tracks[0]?.name}”</h2>
 
         <label className="field">
           <span>Nombre</span>

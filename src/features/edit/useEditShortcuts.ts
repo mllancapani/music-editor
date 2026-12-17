@@ -1,8 +1,14 @@
 import { useEffect } from 'react'
 import { useProjectStore } from '../../state/projectStore'
 
+const TEXT_INPUTS = new Set(['text', 'search', 'number', 'email', 'url', 'password'])
+
+/** True only where keys type text; sliders and buttons keep the shortcuts. */
 const isTyping = (t: EventTarget | null) =>
-  t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || (t instanceof HTMLElement && t.isContentEditable)
+  (t instanceof HTMLInputElement && TEXT_INPUTS.has(t.type)) ||
+  t instanceof HTMLTextAreaElement ||
+  t instanceof HTMLSelectElement ||
+  (t instanceof HTMLElement && t.isContentEditable)
 
 /** Global keyboard shortcuts for transport and editing. */
 export function useEditShortcuts(): void {

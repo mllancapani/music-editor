@@ -16,7 +16,8 @@ export function TransportBar() {
   const inputRef = useRef<HTMLInputElement>(null)
   const [time, setTime] = useState(0)
   const [exporting, setExporting] = useState(false)
-  const hasAudio = tracks.some((t) => t.clips.length > 0)
+  const activeTrackId = useProjectStore((s) => s.activeTrackId)
+  const hasAudio = tracks.some((t) => t.id === activeTrackId && t.clips.length > 0)
 
   useAnimationFrame(() => setTime(audioEngine.currentTime), true)
 

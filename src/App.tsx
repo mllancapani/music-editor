@@ -1,5 +1,6 @@
 import { EditToolbar } from './features/edit/EditToolbar'
 import { useEditShortcuts } from './features/edit/useEditShortcuts'
+import { FilePanel } from './features/files/FilePanel'
 import { useFileDrop } from './features/import/useFileDrop'
 import { Timeline } from './features/timeline/Timeline'
 import { TransportBar } from './features/transport/TransportBar'
@@ -16,7 +17,10 @@ export default function App() {
       <TransportBar />
       <EditToolbar />
       {error && <div className="error">{error}</div>}
-      <Timeline />
+      <div className="workspace">
+        <FilePanel />
+        <Timeline />
+      </div>
     </div>
   )
 }

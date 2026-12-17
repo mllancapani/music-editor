@@ -1,0 +1,106 @@
+.file-panel {
+  width: 260px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+}
+.file-panel-title {
+  padding: 10px 12px 6px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.file-panel-empty {
+  padding: 0 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.file-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.file-panel li.drop-target {
+  box-shadow: 0 -2px 0 var(--accent);
+}
+.file-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-size: 12px;
+}
+.file-item:hover {
+  border-color: var(--border);
+}
+.file-item.active {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.file-item .row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.file-item .name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-item .rename {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 13px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+.file-item .duration {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.file-item .label {
+  width: 34px;
+  color: var(--muted);
+}
+.file-item input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+.file-item .value {
+  width: 52px;
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.file-item button {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.file-item .icon {
+  background: transparent;
+  color: var(--muted);
+}
+.file-item .confirm {
+  flex-wrap: wrap;
+}
+.file-item .danger {
+  background: #c53030;
+}

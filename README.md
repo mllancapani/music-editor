@@ -34,7 +34,7 @@ src/
     timeline/      Línea de tiempo virtualizada (canvas del tamaño del viewport)
     transport/     Barra: abrir, play/pausa, zoom, tiempo
     edit/          Barra de edición y atajos de teclado
-    mixer/         Cabecera de pista: volumen, mute, solo, pitch
+    files/         Panel izquierdo: lista de archivos (abrir, renombrar, reordenar, eliminar, volumen, pitch)
     export/        Diálogo de exportación
   platform/        Integración con el sistema (guardar archivos vía Tauri)
     import/        Drag & drop de archivos
@@ -80,3 +80,7 @@ Ideas siguientes: cambio de tempo (BPM) por pista, snap a la grilla, mover clips
 
 - Signalsmith Stretch: MIT
 - LAME vía `@breezystack/lamejs`: LGPL-3.0 (biblioteca sin modificar)
+
+## Vista por archivo
+
+Cada archivo importado (o pista vacía) aparece en el panel izquierdo; al elegirlo se muestra solo su onda a pantalla completa. Reproducir, Loop y Exportar actúan sobre el archivo visible. Copiar/pegar funciona entre archivos. Zoom, posición, selección y cursor se recuerdan por archivo. Doble clic en el nombre para renombrar; arrastra un ítem para reordenar.

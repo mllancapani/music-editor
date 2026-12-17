@@ -15,6 +15,7 @@ import { History } from '../core/history/History'
 import { createId, createTrack, type Id, type Track } from '../core/model/types'
 
 export const MIN_ZOOM = 1 // px per second
+const DEFAULT_ZOOM = 50
 const ZOOM_STEP = 1.5
 /** Empty room after the last clip so clips can be dragged further right. */
 export const TAIL_SECONDS = 30
@@ -33,14 +34,18 @@ export function maxZoomFor(tracks: Track[]): number {
 
 interface ProjectState {
   tracks: Track[]
+  /** The file shown full-screen; only it is played, zoomed and exported. */
+  activeTrackId: Id | null
+  /** Zoom, scroll, selection and playhead remembered per file. */
+  viewStates: Record<Id, ViewState>
+  /** Horizontal scroll of the waveform in px (reported by the timeline). */
+  scrollLeft: number
   selection: Selection | null
   clipboard: Pcm | null
   canUndo: boolean
   canRedo: boolean
   /** Horizontal zoom in pixels per second of audio. */
   pxPerSec: number
-  /** View-only lane heights in px, keyed by track (not part of undo). */
-  trackHeights: Record<Id, number>
   /** Width of the visible waveform area in px (set by the timeline). */
   viewWidth: number
   isPlaying: boolean
@@ -83,7 +88,10 @@ interface ProjectState {
   updateTrack: (id: Id, patch: Partial<Pick<Track, 'name' | 'gain' | 'muted' | 'solo' | 'pitch'>>) => void
   removeTrack: (id: Id) => void
   moveClip: (trackId: Id, clipId: Id, startTime: number, final?: boolean) => void
-  setTrackHeight: (id: Id, height: number) => void
+  selectTrack: (id: Id) => void
+  /** Reorders the file list. */
+  moveTrack: (from: number, to: number) => void
+  setScrollLeft: (px: number) => void
   /**
    * Re-renders the selection to last `newDuration` seconds. Audio after it
    * moves to close (or open) the gap.
@@ -91,9 +99,14 @@ interface ProjectState {
   changeSelectionDuration: (newDuration: number, mode: StretchMode) => Promise<void>
 }
 
-export const DEFAULT_TRACK_HEIGHT = 140
-export const MIN_TRACK_HEIGHT = 60
-export const MAX_TRACK_HEIGHT = 600
+export interface ViewState {
+  pxPerSec: number
+  scrollLeft: number
+  selection: Selection | null
+  playhead: number
+}
+
+
 
 /** Space with a selection plays only the selected range. */
 const PLAY_SELECTION_ONLY = true
@@ -107,20 +120,25 @@ const history = new History<Snapshot>()
 let lastMix = { key: '', time: 0 }
 
 export const useProjectStore = create<ProjectState>((set, get) => {
-  /** Zoom out stops when the whole project fills the visible width. */
+  /** Only the file open in the view is heard, zoomed and exported. */
+  const visible = (tracks: Track[] = get().tracks): Track[] => tracks.filter((t) => t.id === get().activeTrackId)
+
+  /** Zoom out stops when the whole file fills the visible width. */
   const minZoom = () => {
-    const duration = projectDuration(get().tracks)
+    const duration = projectDuration(visible())
     const width = get().viewWidth
-    return duration > 0 && width > 0 ? Math.max(MIN_ZOOM, width / duration) : MIN_ZOOM
+    if (duration === 0) return DEFAULT_ZOOM // empty track: nothing to fit
+    return width > 0 ? Math.max(MIN_ZOOM, width / duration) : MIN_ZOOM
   }
-  const clampZoom = (z: number) => Math.min(maxZoomFor(get().tracks), Math.max(minZoom(), z))
+  const clampZoom = (z: number) => Math.min(maxZoomFor(visible()), Math.max(minZoom(), z))
 
   /** Commits a new track list as one undoable step and keeps playback in sync. */
   const commit = (tracks: Track[] | null, patch: Partial<ProjectState> = {}, playhead?: number) => {
     if (!tracks) return
     history.push(snapshot())
     set({ tracks, canUndo: history.canUndo, canRedo: history.canRedo, error: null, ...patch })
-    audioEngine.seek(playhead ?? Math.min(audioEngine.currentTime, projectDuration(tracks)), tracks)
+    const vis = visible()
+    audioEngine.seek(playhead ?? Math.min(audioEngine.currentTime, projectDuration(vis)), vis)
     audioEngine.release(tracks)
   }
 
@@ -145,14 +163,30 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     return true
   }
 
+  const saveView = () => {
+    const { activeTrackId: id, pxPerSec, scrollLeft, selection } = get()
+    if (!id) return
+    set((s) => ({ viewStates: { ...s.viewStates, [id]: { pxPerSec, scrollLeft, selection, playhead: audioEngine.currentTime } } }))
+  }
+
+  const restoreView = (id: Id) => {
+    const v = get().viewStates[id]
+    // First visit fits the whole file; saved zoom is re-clamped to this file.
+    set({ pxPerSec: clampZoom(v?.pxPerSec ?? minZoom()), scrollLeft: v?.scrollLeft ?? 0, selection: v?.selection ?? null })
+    audioEngine.seek(v?.playhead ?? 0, visible())
+  }
+
   const snapshot = (): Snapshot => ({ tracks: get().tracks, selection: get().selection })
 
   const restore = (snap: Snapshot | undefined) => {
     if (!snap) return
     const { tracks, selection } = snap
     lastMix = { key: '', time: 0 }
-    set({ tracks, selection, canUndo: history.canUndo, canRedo: history.canRedo })
-    audioEngine.seek(Math.min(audioEngine.currentTime, projectDuration(tracks)), tracks)
+    const active = get().activeTrackId
+    const activeTrackId = tracks.some((t) => t.id === active) ? active : (selection?.trackId ?? tracks[0]?.id ?? null)
+    set({ tracks, selection, activeTrackId, canUndo: history.canUndo, canRedo: history.canRedo })
+    const vis = visible()
+    audioEngine.seek(Math.min(audioEngine.currentTime, projectDuration(vis)), vis)
     audioEngine.release(tracks)
   }
 
@@ -165,12 +199,14 @@ export const useProjectStore = create<ProjectState>((set, get) => {
 
   return {
     tracks: [],
+    activeTrackId: null,
+    viewStates: {},
+    scrollLeft: 0,
     selection: null,
     clipboard: null,
     canUndo: false,
     canRedo: false,
     pxPerSec: 50,
-    trackHeights: {},
     viewWidth: 0,
     isPlaying: false,
     isLooping: false,
@@ -184,7 +220,10 @@ export const useProjectStore = create<ProjectState>((set, get) => {
         const name = file.name.replace(/\.[^.]+$/, '')
         const track = createTrack(name, [{ id: createId(), name, buffer, startTime: 0 }])
         set({ loading: false })
-        commit([...get().tracks, track], { selection: { trackId: track.id, start: 0, end: 0 } })
+        saveView()
+        commit([...get().tracks, track], { activeTrackId: track.id, selection: null, scrollLeft: 0 }, 0)
+        // A newly opened file starts zoomed to fit the whole waveform.
+        set({ pxPerSec: minZoom() })
       } catch (e) {
         set({ loading: false, error: `No se pudo abrir "${file.name}": ${(e as Error).message}` })
       }
@@ -195,29 +234,30 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       if (audioEngine.isPlaying) return audioEngine.pause()
       const { tracks } = get()
       const sel = activeSelection()
-      if (!sel) return void audioEngine.play(tracks)
-      const end = PLAY_SELECTION_ONLY ? sel.end : projectDuration(tracks)
-      void audioEngine.play(tracks, { start: sel.start, end })
+      if (!sel) return void audioEngine.play(visible(tracks))
+      const end = PLAY_SELECTION_ONLY ? sel.end : projectDuration(visible(tracks))
+      void audioEngine.play(visible(tracks), { start: sel.start, end })
     },
     addEmptyTrack: () => {
       const track = createTrack(`Pista ${get().tracks.length + 1}`)
-      commit([...get().tracks, track], { selection: { trackId: track.id, start: 0, end: 0 } })
+      saveView()
+      commit([...get().tracks, track], { activeTrackId: track.id, selection: null, scrollLeft: 0, pxPerSec: DEFAULT_ZOOM }, 0)
     },
 
     toggleLoop: () => {
       if (audioEngine.isPlaying) return audioEngine.pause()
       const sel = activeSelection()
       if (!sel) return
-      void audioEngine.play(get().tracks, { start: sel.start, end: sel.end, loop: true })
+      void audioEngine.play(visible(), { start: sel.start, end: sel.end, loop: true })
     },
     stop: () => audioEngine.stop(),
-    seek: (time) => audioEngine.seek(time, get().tracks),
+    seek: (time) => audioEngine.seek(time, visible()),
 
     setZoom: (pxPerSec) => set({ pxPerSec: clampZoom(pxPerSec) }),
     setViewWidth: (viewWidth) => set({ viewWidth }),
     zoomIn: () => set((s) => ({ pxPerSec: clampZoom(s.pxPerSec * ZOOM_STEP) })),
     zoomOut: () => set((s) => ({ pxPerSec: clampZoom(s.pxPerSec / ZOOM_STEP) })),
-    duration: () => projectDuration(get().tracks),
+    duration: () => projectDuration(visible()),
 
     setSelection: (selection) => set({ selection }),
 
@@ -230,7 +270,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       if (!sel || !copySelection()) return
       applyToSelection(remove)
       set({ selection: null })
-      audioEngine.seek(sel.start, get().tracks)
+      audioEngine.seek(sel.start, visible())
     },
 
     deleteSelection: () => {
@@ -238,12 +278,12 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       if (!sel) return
       applyToSelection(remove)
       set({ selection: null })
-      audioEngine.seek(sel.start, get().tracks)
+      audioEngine.seek(sel.start, visible())
     },
 
     /** Replaces the selection, or inserts at the playhead on the selected (or first) track. */
     paste: () => {
-      const { clipboard, tracks, selection } = get()
+      const { clipboard, tracks } = get()
       if (!clipboard || tracks.length === 0) return
       const sel = activeSelection()
       if (sel) {
@@ -252,7 +292,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
         set({ selection: { trackId: sel.trackId, start: sel.start, end } })
         return
       }
-      const trackId = selection?.trackId ?? tracks[0].id
+      const trackId = get().activeTrackId ?? tracks[0].id
       const at = audioEngine.currentTime
       const end = at + pcmDuration(clipboard)
       const track = tracks.find((t) => t.id === trackId)!
@@ -268,10 +308,10 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     },
 
     pasteMix: () => {
-      const { clipboard, tracks, selection } = get()
+      const { clipboard, tracks } = get()
       if (!clipboard || tracks.length === 0) return
       const sel = activeSelection()
-      const trackId = selection?.trackId ?? tracks[0].id
+      const trackId = get().activeTrackId ?? tracks[0].id
       const at = sel ? sel.start : audioEngine.currentTime
       const track = tracks.find((t) => t.id === trackId)!
       const end = at + pcmDuration(clipboard)
@@ -305,15 +345,18 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       if (key !== lastMix.key || now - lastMix.time > 1000) get().beginGesture()
       lastMix = { key, time: now }
       const tracks = setTrack(id, (t) => ({ ...t, ...patch }))
-      audioEngine.updateMix(tracks, patch.pitch !== undefined && patch.pitch !== before.pitch)
+      audioEngine.updateMix(visible(tracks), patch.pitch !== undefined && patch.pitch !== before.pitch)
     },
 
     removeTrack: (id) => {
-      const { selection } = get()
-      commit(
-        get().tracks.filter((t) => t.id !== id),
-        selection?.trackId === id ? { selection: null } : {},
-      )
+      const { tracks, activeTrackId } = get()
+      const i = tracks.findIndex((t) => t.id === id)
+      const rest = tracks.filter((t) => t.id !== id)
+      if (activeTrackId !== id) return commit(rest)
+      const next = rest[Math.min(i, rest.length - 1)]
+      audioEngine.stop()
+      commit(rest, { activeTrackId: next?.id ?? null, selection: null }, 0)
+      if (next) restoreView(next.id)
     },
 
     changeSelectionDuration: async (newDuration, mode) => {
@@ -331,13 +374,24 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       commit(next, { selection: { trackId: sel.trackId, start: sel.start, end: sel.start + pcmDuration(stretched) } })
     },
 
-    setTrackHeight: (id, height) =>
-      set((s) => ({
-        trackHeights: {
-          ...s.trackHeights,
-          [id]: Math.round(Math.min(MAX_TRACK_HEIGHT, Math.max(MIN_TRACK_HEIGHT, height))),
-        },
-      })),
+    selectTrack: (id) => {
+      if (id === get().activeTrackId || !get().tracks.some((t) => t.id === id)) return
+      saveView()
+      audioEngine.stop()
+      set({ activeTrackId: id })
+      restoreView(id)
+    },
+
+    moveTrack: (from, to) => {
+      const tracks = [...get().tracks]
+      if (from === to || !tracks[from] || !tracks[to]) return
+      const [t] = tracks.splice(from, 1)
+      tracks.splice(to, 0, t)
+      history.push(snapshot())
+      set({ tracks, canUndo: history.canUndo, canRedo: history.canRedo })
+    },
+
+    setScrollLeft: (scrollLeft) => set({ scrollLeft }),
 
     /** Moves a clip without recording; call beginGesture when the drag starts. */
     moveClip: (trackId, clipId, startTime, final = false) => {
@@ -356,7 +410,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
         set({ selection: { ...sel, start: sel.start + delta, end: sel.end + delta } })
       }
       // Rescheduling on every mouse move would stutter; resync once on drop.
-      if (final && audioEngine.isPlaying) audioEngine.seek(audioEngine.currentTime, tracks)
+      if (final && audioEngine.isPlaying) audioEngine.seek(audioEngine.currentTime, visible(tracks))
     },
   }
 })
@@ -365,3 +419,6 @@ export const useProjectStore = create<ProjectState>((set, get) => {
 audioEngine.subscribe(() =>
   useProjectStore.setState({ isPlaying: audioEngine.isPlaying, isLooping: audioEngine.isLooping }),
 )
+
+// Dev-only handle for debugging in the browser console.
+if (import.meta.env.DEV) (window as unknown as { __store: typeof useProjectStore }).__store = useProjectStore
