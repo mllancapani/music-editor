@@ -43,8 +43,6 @@ interface ProjectState {
   trackHeights: Record<Id, number>
   /** Width of the visible waveform area in px (set by the timeline). */
   viewWidth: number
-  /** Scroll the view when the playhead leaves it during playback. */
-  followPlayhead: boolean
   isPlaying: boolean
   isLooping: boolean
   loading: boolean
@@ -60,7 +58,6 @@ interface ProjectState {
   seek: (time: number) => void
   setZoom: (pxPerSec: number) => void
   setViewWidth: (width: number) => void
-  toggleFollow: () => void
   zoomIn: () => void
   zoomOut: () => void
   duration: () => number
@@ -173,7 +170,6 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     pxPerSec: 50,
     trackHeights: {},
     viewWidth: 0,
-    followPlayhead: true,
     isPlaying: false,
     isLooping: false,
     loading: false,
@@ -217,7 +213,6 @@ export const useProjectStore = create<ProjectState>((set, get) => {
 
     setZoom: (pxPerSec) => set({ pxPerSec: clampZoom(pxPerSec) }),
     setViewWidth: (viewWidth) => set({ viewWidth }),
-    toggleFollow: () => set((s) => ({ followPlayhead: !s.followPlayhead })),
     zoomIn: () => set((s) => ({ pxPerSec: clampZoom(s.pxPerSec * ZOOM_STEP) })),
     zoomOut: () => set((s) => ({ pxPerSec: clampZoom(s.pxPerSec / ZOOM_STEP) })),
     duration: () => projectDuration(get().tracks),

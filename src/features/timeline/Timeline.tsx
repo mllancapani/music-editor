@@ -89,12 +89,10 @@ export function Timeline() {
     if (!el || !head) return
     const x = audioEngine.currentTime * pxPerSec
     head.style.transform = `translateX(${x}px)`
-    // The waveform stays put while the playhead is visible; with "follow" on,
-    // the view turns the page only once the playhead leaves the screen.
-    const visible = x >= el.scrollLeft && x <= el.scrollLeft + el.clientWidth
-    if (audioEngine.isPlaying && !visible && useProjectStore.getState().followPlayhead) {
-      el.scrollLeft = x - 20
-    }
+    // While playing, the playhead walks to the centre of the view; from then
+    // on the waveform scrolls left under it so it stays centred.
+    const centre = el.scrollLeft + el.clientWidth / 2
+    if (audioEngine.isPlaying && x > centre) el.scrollLeft = x - el.clientWidth / 2
   }, [pxPerSec])
 
   useAnimationFrame(updatePlayhead, isPlaying)
