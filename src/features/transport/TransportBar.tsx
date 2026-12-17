@@ -9,8 +9,8 @@ import './TransportBar.css'
 
 /** Top row: file actions, transport, position and zoom. */
 export function TransportBar() {
-  const { isPlaying, isLooping, loading, tracks, pxPerSec } = useProjectStore()
-  const { importFile, addEmptyTrack, togglePlay, toggleLoop, stop, zoomIn, zoomOut } = useProjectStore()
+  const { isPlaying, isLooping, loading, tracks, pxPerSec, followPlayhead } = useProjectStore()
+  const { importFile, addEmptyTrack, togglePlay, toggleLoop, toggleFollow, stop, zoomIn, zoomOut } = useProjectStore()
   const hasSelection = useProjectStore((s) => !!s.selection && s.selection.start !== s.selection.end)
   const duration = useProjectStore((s) => s.duration())
   const inputRef = useRef<HTMLInputElement>(null)
@@ -60,6 +60,13 @@ export function TransportBar() {
           title="Repite la selección hasta detenerla (botón o Espacio)"
         >
           ⟲ Loop
+        </button>
+        <button
+          className={followPlayhead ? 'active' : ''}
+          onClick={toggleFollow}
+          title="Si está activo, la vista avanza cuando el cursor sale de la pantalla"
+        >
+          ⇥ Seguir cursor
         </button>
       </ToolGroup>
 

@@ -41,6 +41,10 @@ interface ProjectState {
   pxPerSec: number
   /** View-only lane heights in px, keyed by track (not part of undo). */
   trackHeights: Record<Id, number>
+  /** Width of the visible waveform area in px (set by the timeline). */
+  viewWidth: number
+  /** Scroll the view when the playhead leaves it during playback. */
+  followPlayhead: boolean
   isPlaying: boolean
   isLooping: boolean
   loading: boolean
@@ -55,6 +59,8 @@ interface ProjectState {
   stop: () => void
   seek: (time: number) => void
   setZoom: (pxPerSec: number) => void
+  setViewWidth: (width: number) => void
+  toggleFollow: () => void
   zoomIn: () => void
   zoomOut: () => void
   duration: () => number
@@ -102,7 +108,13 @@ const history = new History<Snapshot>()
 let lastMix = { key: '', time: 0 }
 
 export const useProjectStore = create<ProjectState>((set, get) => {
-  const clampZoom = (z: number) => Math.min(maxZoomFor(get().tracks), Math.max(MIN_ZOOM, z))
+  /** Zoom out stops when the whole project fills the visible width. */
+  const minZoom = () => {
+    const duration = projectDuration(get().tracks)
+    const width = get().viewWidth
+    return duration > 0 && width > 0 ? Math.max(MIN_ZOOM, width / duration) : MIN_ZOOM
+  }
+  const clampZoom = (z: number) => Math.min(maxZoomFor(get().tracks), Math.max(minZoom(), z))
 
   /** Commits a new track list as one undoable step and keeps playback in sync. */
   const commit = (tracks: Track[] | null, patch: Partial<ProjectState> = {}, playhead?: number) => {
@@ -160,6 +172,8 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     canRedo: false,
     pxPerSec: 50,
     trackHeights: {},
+    viewWidth: 0,
+    followPlayhead: true,
     isPlaying: false,
     isLooping: false,
     loading: false,
@@ -202,6 +216,8 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     seek: (time) => audioEngine.seek(time, get().tracks),
 
     setZoom: (pxPerSec) => set({ pxPerSec: clampZoom(pxPerSec) }),
+    setViewWidth: (viewWidth) => set({ viewWidth }),
+    toggleFollow: () => set((s) => ({ followPlayhead: !s.followPlayhead })),
     zoomIn: () => set((s) => ({ pxPerSec: clampZoom(s.pxPerSec * ZOOM_STEP) })),
     zoomOut: () => set((s) => ({ pxPerSec: clampZoom(s.pxPerSec / ZOOM_STEP) })),
     duration: () => projectDuration(get().tracks),

@@ -42,7 +42,10 @@ export function Timeline() {
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el) return
-    const ro = new ResizeObserver(() => setViewWidth(el.clientWidth))
+    const ro = new ResizeObserver(() => {
+      setViewWidth(el.clientWidth)
+      useProjectStore.getState().setViewWidth(el.clientWidth)
+    })
     ro.observe(el)
     return () => ro.disconnect()
   }, [hasTracks])
@@ -85,8 +88,13 @@ export function Timeline() {
     const head = playheadRef.current
     if (!el || !head) return
     const x = audioEngine.currentTime * pxPerSec
-    // The view never scrolls by itself during playback: the waveform stays put.
     head.style.transform = `translateX(${x}px)`
+    // The waveform stays put while the playhead is visible; with "follow" on,
+    // the view turns the page only once the playhead leaves the screen.
+    const visible = x >= el.scrollLeft && x <= el.scrollLeft + el.clientWidth
+    if (audioEngine.isPlaying && !visible && useProjectStore.getState().followPlayhead) {
+      el.scrollLeft = x - 20
+    }
   }, [pxPerSec])
 
   useAnimationFrame(updatePlayhead, isPlaying)
