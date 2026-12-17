@@ -29,7 +29,15 @@ export function useEditShortcuts(): void {
       e.preventDefault()
       action()
     }
+    // A focused button would also "click" on Space keyup; Space belongs to playback.
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === ' ' && !isTyping(e.target)) e.preventDefault()
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keyup', onKeyUp)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onKeyUp)
+    }
   }, [])
 }

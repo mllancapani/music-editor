@@ -85,11 +85,8 @@ export function Timeline() {
     const head = playheadRef.current
     if (!el || !head) return
     const x = audioEngine.currentTime * pxPerSec
+    // The view never scrolls by itself during playback: the waveform stays put.
     head.style.transform = `translateX(${x}px)`
-    // Follow the playhead while playing.
-    if (audioEngine.isPlaying && (x > el.scrollLeft + el.clientWidth || x < el.scrollLeft)) {
-      el.scrollLeft = x - 20
-    }
   }, [pxPerSec])
 
   useAnimationFrame(updatePlayhead, isPlaying)

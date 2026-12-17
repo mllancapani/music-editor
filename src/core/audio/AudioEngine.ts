@@ -91,6 +91,9 @@ export class AudioEngine {
     this.looping = !!range?.loop
     this.duration = range ? Math.min(range.end, projectDuration(tracks)) : projectDuration(tracks)
     if (this.offset >= this.duration) this.offset = 0
+    // Until sources are scheduled the clock must not advance: a stale start
+    // time from the previous play would report a jump far past the playhead.
+    this.startedAt = Number.POSITIVE_INFINITY
     this.playing = true
     this.emit()
 
