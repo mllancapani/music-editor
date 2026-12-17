@@ -1,11 +1,12 @@
 import { create } from 'zustand'
 import { audioEngine, projectDuration } from '../core/audio/AudioEngine'
-import { fade, insert, mixInto, remove, replace, slice } from '../core/edit/ops'
+import { channelOf, fade, insert, mixInto, onChannel, remove, replace, silence, slice } from '../core/edit/ops'
 import { fromAudioBuffer, pcmDuration, toAudioBuffer, type Pcm } from '../core/edit/pcm'
 import {
   clipAt,
   editClipAt,
   normalizeSelection,
+  selectedChannel,
   selectionLength,
   toClipRange,
   type Selection,
@@ -149,10 +150,31 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     return sel && selectionLength(sel) > 0 ? normalizeSelection(sel) : null
   }
 
+  /** Applies a length-preserving op to the selection, on its channel only if one was picked. */
   const applyToSelection = (fn: (pcm: Pcm, range: ReturnType<typeof toClipRange>) => Pcm) => {
     const sel = activeSelection()
     if (!sel) return
-    commit(editClipAt(get().tracks, sel.trackId, sel.start, (pcm, clip) => fn(pcm, toClipRange(clip, sel.start, sel.end))))
+    commit(
+      editClipAt(get().tracks, sel.trackId, sel.start, (pcm, clip) =>
+        onChannel(pcm, selectedChannel(sel, clip), (p) => fn(p, toClipRange(clip, sel.start, sel.end))),
+      ),
+    )
+  }
+
+  /** Erases the selection: removes it on both channels, or silences a single channel. */
+  const eraseSelection = () => {
+    const sel = activeSelection()
+    if (!sel) return
+    commit(
+      editClipAt(get().tracks, sel.trackId, sel.start, (pcm, clip) => {
+        const range = toClipRange(clip, sel.start, sel.end)
+        const ch = selectedChannel(sel, clip)
+        return ch === undefined ? remove(pcm, range) : onChannel(pcm, ch, (p) => silence(p, range))
+      }),
+    )
+    // A single channel keeps its length, so the selection stays where it is.
+    if (sel.channel === undefined) set({ selection: null })
+    audioEngine.seek(sel.start, visible())
   }
 
   const copySelection = (): boolean => {
@@ -160,7 +182,9 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     const track = sel && get().tracks.find((t) => t.id === sel.trackId)
     const clip = sel && track && clipAt(track, sel.start)
     if (!sel || !clip) return false
-    set({ clipboard: slice(fromAudioBuffer(clip.buffer), toClipRange(clip, sel.start, sel.end)) })
+    const ch = selectedChannel(sel, clip)
+    const pcm = fromAudioBuffer(clip.buffer)
+    set({ clipboard: slice(ch === undefined ? pcm : channelOf(pcm, ch), toClipRange(clip, sel.start, sel.end)) })
     return true
   }
 
@@ -275,20 +299,10 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     },
 
     cut: () => {
-      const sel = activeSelection()
-      if (!sel || !copySelection()) return
-      applyToSelection(remove)
-      set({ selection: null })
-      audioEngine.seek(sel.start, visible())
+      if (copySelection()) eraseSelection()
     },
 
-    deleteSelection: () => {
-      const sel = activeSelection()
-      if (!sel) return
-      applyToSelection(remove)
-      set({ selection: null })
-      audioEngine.seek(sel.start, visible())
-    },
+    deleteSelection: eraseSelection,
 
     /** Replaces the selection, or inserts at the playhead on the selected (or first) track. */
     paste: () => {
@@ -296,7 +310,12 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       if (!clipboard || tracks.length === 0) return
       const sel = activeSelection()
       if (sel) {
-        applyToSelection((pcm, range) => replace(pcm, range, clipboard))
+        // Pasting always goes to both channels (a mono clip is copied to each).
+        commit(
+          editClipAt(tracks, sel.trackId, sel.start, (pcm, clip) =>
+            replace(pcm, toClipRange(clip, sel.start, sel.end), clipboard),
+          ),
+        )
         const end = sel.start + clipboard.channels[0].length / clipboard.sampleRate
         set({ selection: { trackId: sel.trackId, start: sel.start, end } })
         return
@@ -372,7 +391,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       const sel = activeSelection()
       const track = sel && get().tracks.find((t) => t.id === sel.trackId)
       const clip = sel && track && clipAt(track, sel.start)
-      if (!sel || !clip) return
+      if (!sel || !clip || selectedChannel(sel, clip) !== undefined) return
       // Clamp the selection to the clip it starts in.
       const start = sel.start - clip.startTime
       const end = Math.min(sel.end, clip.startTime + clip.buffer.duration) - clip.startTime

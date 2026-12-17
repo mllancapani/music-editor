@@ -7,9 +7,16 @@ export interface Selection {
   trackId: string
   start: number
   end: number
+  /** Only this channel (0 = L, 1 = R); undefined means every channel. */
+  channel?: number
 }
 
 export const selectionLength = (s: Selection | null): number => (s ? Math.abs(s.end - s.start) : 0)
+
+/** The channel a selection is limited to, if the clip really has more than one. */
+export function selectedChannel(s: Selection, clip: Clip): number | undefined {
+  return clip.buffer.numberOfChannels > 1 ? s.channel : undefined
+}
 
 export function normalizeSelection(s: Selection): Selection {
   return { ...s, start: Math.min(s.start, s.end), end: Math.max(s.start, s.end) }

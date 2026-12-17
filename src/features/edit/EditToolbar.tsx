@@ -15,6 +15,8 @@ export function EditToolbar() {
 
   const hasSel = selectionLength(s.selection) > 0
   const sel = hasSel ? normalizeSelection(s.selection!) : null
+  const oneChannel = sel?.channel !== undefined
+  const channelName = sel?.channel === 0 ? 'canal L' : 'canal R'
 
   return (
     <div className="toolbar">
@@ -56,14 +58,18 @@ export function EditToolbar() {
         <button onClick={s.fadeOut} disabled={!hasSel}>
           Fade out
         </button>
-        <button onClick={() => setResizing(true)} disabled={!hasSel} title="Cambiar duración (velocidad o tempo)">
+        <button
+          onClick={() => setResizing(true)}
+          disabled={!hasSel || oneChannel}
+          title={oneChannel ? 'Solo con ambos canales seleccionados' : 'Cambiar duración (velocidad o tempo)'}
+        >
           Duración…
         </button>
       </ToolGroup>
 
       <span className="selection-info">
         {sel
-          ? `Selección: ${formatTime(sel.start)} – ${formatTime(sel.end)} (${(sel.end - sel.start).toFixed(3)} s)`
+          ? `Selección: ${formatTime(sel.start)} – ${formatTime(sel.end)} (${(sel.end - sel.start).toFixed(3)} s)${oneChannel ? ` · solo ${channelName}` : ''}`
           : 'Arrastra sobre la onda para seleccionar'}
       </span>
       {resizing && <DurationDialog onClose={() => setResizing(false)} />}

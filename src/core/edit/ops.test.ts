@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fade, insert, mixInto, remove, replace, slice } from './ops'
+import { channelOf, fade, insert, mixInto, onChannel, remove, replace, silence, slice } from './ops'
 import type { Pcm } from './pcm'
 
 const pcm = (...chs: number[][]): Pcm => ({ sampleRate: 4, channels: chs.map((c) => Float32Array.from(c)) })
@@ -58,5 +58,26 @@ describe('edit ops', () => {
     fade(src, { start: 0, end: 5 }, 'out')
     remove(src, { start: 0, end: 2 })
     expect(arr(src)).toEqual(before)
+  })
+
+  it('edits a single channel and leaves the other untouched', () => {
+    const out = onChannel(src, 1, (p) => fade(p, { start: 0, end: 5 }, 'in'))
+    expect(arr(out)).toEqual([0, 1, 2, 3, 4])
+    expect(arr(out, 1)[0]).toBe(0)
+    expect(arr(out, 1)[4]).toBe(14)
+  })
+
+  it('silences one channel without changing the length', () => {
+    const out = onChannel(src, 0, (p) => silence(p, { start: 1, end: 3 }))
+    expect(arr(out)).toEqual([0, 0, 0, 3, 4])
+    expect(arr(out, 1)).toEqual([10, 11, 12, 13, 14])
+  })
+
+  it('copies one channel as mono, which pastes into both channels', () => {
+    const mono = slice(channelOf(src, 1), { start: 0, end: 2 })
+    expect(mono.channels.length).toBe(1)
+    const out = insert(src, 0, mono)
+    expect(arr(out).slice(0, 2)).toEqual([10, 11])
+    expect(arr(out, 1).slice(0, 2)).toEqual([10, 11])
   })
 })

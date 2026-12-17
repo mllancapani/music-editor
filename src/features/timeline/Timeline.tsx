@@ -2,10 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { audioEngine } from '../../core/audio/AudioEngine'
 import { useAnimationFrame } from '../../lib/useAnimationFrame'
 import { TAIL_SECONDS, useProjectStore } from '../../state/projectStore'
-import { drawClips } from './drawWaveform'
+import { drawClips, laneChannels } from './drawWaveform'
 import './Timeline.css'
 
 const CLIP_BAR_HEIGHT = 18
+/** Share of a channel band, at its outer edge, that selects that channel alone. */
+const CHANNEL_ZONE = 0.25
 
 /**
  * Full-screen waveform of the file chosen in the side panel.
@@ -140,11 +142,26 @@ export function Timeline() {
    * Click = move playhead (and pick the target track for paste).
    * Drag = select a region. Shift+click = extend the current selection.
    */
-  const onLaneMouseDown = (e: React.MouseEvent, trackId: string) => {
+  /**
+   * Stereo: starting a drag in the top quarter of L selects only L, in the
+   * bottom quarter of R only R; anywhere else selects both.
+   */
+  const channelAt = (e: React.MouseEvent, channels: number): number | undefined => {
+    if (channels < 2) return undefined
+    const rect = e.currentTarget.getBoundingClientRect()
+    const y = (e.clientY - rect.top) / rect.height
+    if (y < CHANNEL_ZONE / 2) return 0
+    if (y > 1 - CHANNEL_ZONE / 2) return 1
+    return undefined
+  }
+
+  const onLaneMouseDown = (e: React.MouseEvent, trackId: string, channels: number) => {
     if (e.button !== 0) return
     e.preventDefault()
     const startX = e.clientX
     const prev = useProjectStore.getState().selection
+    // Shift keeps the channel of the selection it extends.
+    const channel = e.shiftKey && prev?.trackId === trackId ? prev.channel : channelAt(e, channels)
     const t = timeAt(e.clientX)
     // Shift extends the edge closest to the click: right of the selection's
     // middle moves the right edge, left of it moves the left edge.
@@ -156,12 +173,12 @@ export function Timeline() {
     }
     let dragging = e.shiftKey
 
-    if (e.shiftKey) setSelection({ trackId, start: anchor, end: t })
+    if (e.shiftKey) setSelection({ trackId, start: anchor, end: t, channel })
 
     const onMove = (ev: MouseEvent) => {
       if (!dragging && Math.abs(ev.clientX - startX) < 3) return
       dragging = true
-      setSelection({ trackId, start: anchor, end: timeAt(ev.clientX) })
+      setSelection({ trackId, start: anchor, end: timeAt(ev.clientX), channel })
     }
     const onUp = (ev: MouseEvent) => {
       window.removeEventListener('mousemove', onMove)
@@ -218,7 +235,11 @@ export function Timeline() {
               }}
               className="track-lane"
               style={{ width: viewWidth, height: heights[i] }}
-              onMouseDown={(e) => onLaneMouseDown(e, t.id)}
+              onMouseDown={(e) => onLaneMouseDown(e, t.id, laneChannels(t.clips))}
+              onMouseMove={(e) => {
+                const ch = channelAt(e, laneChannels(t.clips))
+                e.currentTarget.title = ch === 0 ? 'Solo canal L' : ch === 1 ? 'Solo canal R' : ''
+              }}
             />
           ))}
           {selection &&
@@ -228,14 +249,17 @@ export function Timeline() {
               if (i < 0) return null
               const start = Math.min(selection.start, selection.end)
               const end = Math.max(selection.start, selection.end)
+              // A single-channel selection covers only that channel's band.
+              const stereo = laneChannels(tracks[i].clips) === 2 && selection.channel !== undefined
+              const bandH = heights[i] / 2
               return (
                 <div
                   className="selection"
                   style={{
                     left: start * pxPerSec,
                     width: Math.max(1, (end - start) * pxPerSec),
-                    top: tops[i],
-                    height: heights[i],
+                    top: tops[i] + (stereo ? selection.channel! * bandH : 0),
+                    height: stereo ? bandH : heights[i],
                   }}
                 />
               )

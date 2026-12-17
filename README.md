@@ -54,6 +54,7 @@ Principios:
 
 1. ✅ Base: abrir MP3, onda con zoom (botones o Ctrl+rueda), reproducir, buscar con clic, espacio = play/pausa
 2. ✅ Edición: arrastrar para seleccionar (Shift+clic o Shift+arrastrar mueve el borde más cercano), cortar/copiar/pegar/borrar, fade in/out, deshacer/rehacer
+3. ✅ Canales L/R: los archivos estéreo muestran L arriba y R abajo. Empezar a arrastrar en el cuarto superior de L selecciona solo L, en el cuarto inferior de R solo R, en el resto ambos. Con un solo canal: fades solo en ese canal, Borrar/Cortar lo silencian sin acortar, Duración… desactivado. Pegar siempre va a ambos canales. Los mono se ven como una sola onda.
 
 ## Atajos
 

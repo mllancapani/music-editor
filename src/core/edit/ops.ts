@@ -106,3 +106,29 @@ export function mixInto(pcm: Pcm, at: number, clip: Pcm): Pcm {
     }),
   }
 }
+
+/** Fills a range with silence, keeping the length (used to erase one channel). */
+export function silence(pcm: Pcm, range: Range): Pcm {
+  const { start, end } = clampRange(pcm, range)
+  return map(pcm, (d) => {
+    const out = d.slice()
+    out.fill(0, start, end)
+    return out
+  })
+}
+
+/** A single channel as a mono Pcm (shares no memory with the input). */
+export function channelOf(pcm: Pcm, channel: number): Pcm {
+  return { sampleRate: pcm.sampleRate, channels: [pcm.channels[channel].slice()] }
+}
+
+/**
+ * Runs a length-preserving op on one channel only, leaving the others as
+ * they are. With no channel (or a mono file) the op applies to all of them.
+ */
+export function onChannel(pcm: Pcm, channel: number | undefined, op: (p: Pcm) => Pcm): Pcm {
+  if (channel === undefined || pcm.channels.length < 2) return op(pcm)
+  const out = op({ sampleRate: pcm.sampleRate, channels: [pcm.channels[channel]] }).channels[0]
+  if (out.length !== pcm.channels[channel].length) throw new Error('onChannel needs a length-preserving op')
+  return { sampleRate: pcm.sampleRate, channels: pcm.channels.map((d, i) => (i === channel ? out : d)) }
+}
