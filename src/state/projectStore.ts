@@ -118,6 +118,7 @@ interface Snapshot {
 }
 const history = new History<Snapshot>()
 let lastMix = { key: '', time: 0 }
+let fitPending = false
 
 export const useProjectStore = create<ProjectState>((set, get) => {
   /** Only the file open in the view is heard, zoomed and exported. */
@@ -222,8 +223,10 @@ export const useProjectStore = create<ProjectState>((set, get) => {
         set({ loading: false })
         saveView()
         commit([...get().tracks, track], { activeTrackId: track.id, selection: null, scrollLeft: 0 }, 0)
-        // A newly opened file starts zoomed to fit the whole waveform.
-        set({ pxPerSec: minZoom() })
+        // A newly opened file starts zoomed to fit the whole waveform. Before
+        // the view has been measured, the fit happens on the first measure.
+        if (get().viewWidth > 0) set({ pxPerSec: minZoom() })
+        else fitPending = true
       } catch (e) {
         set({ loading: false, error: `No se pudo abrir "${file.name}": ${(e as Error).message}` })
       }
@@ -254,7 +257,13 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     seek: (time) => audioEngine.seek(time, visible()),
 
     setZoom: (pxPerSec) => set({ pxPerSec: clampZoom(pxPerSec) }),
-    setViewWidth: (viewWidth) => set({ viewWidth }),
+    setViewWidth: (viewWidth) => {
+      set({ viewWidth })
+      if (fitPending && viewWidth > 0) {
+        fitPending = false
+        set({ pxPerSec: minZoom() })
+      }
+    },
     zoomIn: () => set((s) => ({ pxPerSec: clampZoom(s.pxPerSec * ZOOM_STEP) })),
     zoomOut: () => set((s) => ({ pxPerSec: clampZoom(s.pxPerSec / ZOOM_STEP) })),
     duration: () => projectDuration(visible()),
