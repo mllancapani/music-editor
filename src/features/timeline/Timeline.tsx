@@ -203,7 +203,7 @@ export function Timeline() {
   )
 
   if (!hasTracks) {
-    return <div className="timeline-empty">Abre o arrastra uno o más MP3 para empezar</div>
+    return <div className="timeline-empty">Importa o arrastra uno o más MP3, o crea una pista vacía</div>
   }
 
   const contentWidth = Math.max(viewWidth, Math.ceil((duration + TAIL_SECONDS) * pxPerSec))

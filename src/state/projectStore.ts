@@ -48,6 +48,8 @@ interface ProjectState {
 
   importFile: (file: File) => Promise<void>
   togglePlay: () => void
+  /** Adds a track with no audio; paste into it to fill it. */
+  addEmptyTrack: () => void
   /** Loops the selection until stopped (this button or Space). */
   toggleLoop: () => void
   stop: () => void
@@ -185,6 +187,11 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       const end = PLAY_SELECTION_ONLY ? sel.end : projectDuration(tracks)
       void audioEngine.play(tracks, { start: sel.start, end })
     },
+    addEmptyTrack: () => {
+      const track = createTrack(`Pista ${get().tracks.length + 1}`)
+      commit([...get().tracks, track], { selection: { trackId: track.id, start: 0, end: 0 } })
+    },
+
     toggleLoop: () => {
       if (audioEngine.isPlaying) return audioEngine.pause()
       const sel = activeSelection()

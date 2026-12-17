@@ -2,24 +2,26 @@ import { useRef, useState } from 'react'
 import { audioEngine } from '../../core/audio/AudioEngine'
 import { formatTime } from '../../lib/format'
 import { useAnimationFrame } from '../../lib/useAnimationFrame'
-import { ExportDialog } from '../export/ExportDialog'
 import { useProjectStore } from '../../state/projectStore'
+import { ExportDialog } from '../export/ExportDialog'
+import { ToolGroup } from './ToolGroup'
 import './TransportBar.css'
 
+/** Top row: file actions, transport, position and zoom. */
 export function TransportBar() {
-  const { isPlaying, isLooping, loading, tracks, pxPerSec, importFile, togglePlay, toggleLoop, stop, zoomIn, zoomOut } =
-    useProjectStore()
+  const { isPlaying, isLooping, loading, tracks, pxPerSec } = useProjectStore()
+  const { importFile, addEmptyTrack, togglePlay, toggleLoop, stop, zoomIn, zoomOut } = useProjectStore()
   const hasSelection = useProjectStore((s) => !!s.selection && s.selection.start !== s.selection.end)
   const duration = useProjectStore((s) => s.duration())
   const inputRef = useRef<HTMLInputElement>(null)
   const [time, setTime] = useState(0)
   const [exporting, setExporting] = useState(false)
-  const hasAudio = tracks.length > 0
+  const hasAudio = tracks.some((t) => t.clips.length > 0)
 
   useAnimationFrame(() => setTime(audioEngine.currentTime), true)
 
   return (
-    <header className="transport">
+    <header className="toolbar">
       <input
         ref={inputRef}
         type="file"
@@ -32,19 +34,24 @@ export function TransportBar() {
           for (const file of files) await importFile(file)
         }}
       />
-      <button onClick={() => inputRef.current?.click()} disabled={loading}>
-        {loading ? 'Cargando…' : 'Añadir pista'}
-      </button>
-      <button onClick={() => setExporting(true)} disabled={!hasAudio}>
-        Exportar
-      </button>
-      {exporting && <ExportDialog onClose={() => setExporting(false)} />}
-      <div className="group">
-        <button onClick={togglePlay} disabled={!hasAudio} title="Espacio">
-          {isPlaying ? 'Pausa' : 'Reproducir'}
+      <ToolGroup label="Archivo">
+        <button onClick={() => inputRef.current?.click()} disabled={loading} title="Abre uno o más archivos de audio, cada uno en una pista">
+          {loading ? 'Cargando…' : 'Importar audio'}
         </button>
-        <button onClick={stop} disabled={!hasAudio}>
-          Detener
+        <button onClick={addEmptyTrack} title="Crea una pista sin audio para pegar en ella">
+          Pista vacía
+        </button>
+        <button onClick={() => setExporting(true)} disabled={!hasAudio}>
+          Exportar…
+        </button>
+      </ToolGroup>
+
+      <ToolGroup label="Reproducción">
+        <button className="wide" onClick={togglePlay} disabled={!hasAudio} title="Espacio">
+          {isPlaying ? '❚❚ Pausa' : '▶ Reproducir'}
+        </button>
+        <button onClick={stop} disabled={!hasAudio} title="Detener y volver al inicio">
+          ■ Detener
         </button>
         <button
           className={isLooping ? 'active' : ''}
@@ -52,21 +59,25 @@ export function TransportBar() {
           disabled={!hasAudio || (!hasSelection && !isLooping)}
           title="Repite la selección hasta detenerla (botón o Espacio)"
         >
-          Loop
+          ⟲ Loop
         </button>
+      </ToolGroup>
+
+      <div className="time" title="Posición / duración total">
+        {formatTime(time)} <span>/ {formatTime(duration)}</span>
       </div>
-      <span className="time">
-        {formatTime(time)} / {formatTime(duration)}
-      </span>
-      <div className="group">
-        <button onClick={zoomOut} disabled={!hasAudio} title="Ctrl + rueda">
+
+      <ToolGroup label="Zoom" className="push-right">
+        <button onClick={zoomOut} disabled={!hasAudio} title="Alejar (Ctrl + rueda)">
           −
         </button>
         <span className="zoom">{pxPerSec >= 10_000 ? `${(pxPerSec / 1000).toFixed(0)}k` : Math.round(pxPerSec)} px/s</span>
-        <button onClick={zoomIn} disabled={!hasAudio} title="Ctrl + rueda">
+        <button onClick={zoomIn} disabled={!hasAudio} title="Acercar (Ctrl + rueda)">
           +
         </button>
-      </div>
+      </ToolGroup>
+
+      {exporting && <ExportDialog onClose={() => setExporting(false)} />}
     </header>
   )
 }
