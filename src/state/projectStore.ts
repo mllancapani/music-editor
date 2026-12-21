@@ -42,6 +42,8 @@ interface ProjectState {
   /** Horizontal scroll of the waveform in px (reported by the timeline). */
   scrollLeft: number
   selection: Selection | null
+  /** Red mark set by clicking the wave; Space (with no selection) starts from it. */
+  marker: number | null
   clipboard: Pcm | null
   canUndo: boolean
   canRedo: boolean
@@ -69,6 +71,8 @@ interface ProjectState {
   duration: () => number
 
   setSelection: (selection: Selection | null) => void
+  /** Click on the wave: sets the mark; when stopped, also moves the playhead there. */
+  setMarker: (time: number) => void
   copy: () => void
   cut: () => void
   deleteSelection: () => void
@@ -105,6 +109,7 @@ export interface ViewState {
   scrollLeft: number
   selection: Selection | null
   playhead: number
+  marker: number | null
 }
 
 
@@ -189,15 +194,17 @@ export const useProjectStore = create<ProjectState>((set, get) => {
   }
 
   const saveView = () => {
-    const { activeTrackId: id, pxPerSec, scrollLeft, selection } = get()
+    const { activeTrackId: id, pxPerSec, scrollLeft, selection, marker } = get()
     if (!id) return
-    set((s) => ({ viewStates: { ...s.viewStates, [id]: { pxPerSec, scrollLeft, selection, playhead: audioEngine.currentTime } } }))
+    set((s) => ({
+      viewStates: { ...s.viewStates, [id]: { pxPerSec, scrollLeft, selection, marker, playhead: audioEngine.currentTime } },
+    }))
   }
 
   const restoreView = (id: Id) => {
     const v = get().viewStates[id]
     // First visit fits the whole file; saved zoom is re-clamped to this file.
-    set({ pxPerSec: clampZoom(v?.pxPerSec ?? minZoom()), scrollLeft: v?.scrollLeft ?? 0, selection: v?.selection ?? null })
+    set({ pxPerSec: clampZoom(v?.pxPerSec ?? minZoom()), scrollLeft: v?.scrollLeft ?? 0, selection: v?.selection ?? null, marker: v?.marker ?? null })
     audioEngine.seek(v?.playhead ?? 0, visible())
   }
 
@@ -228,6 +235,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     viewStates: {},
     scrollLeft: 0,
     selection: null,
+    marker: null,
     clipboard: null,
     canUndo: false,
     canRedo: false,
@@ -246,7 +254,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
         const track = createTrack(name, [{ id: createId(), name, buffer, startTime: 0 }])
         set({ loading: false })
         saveView()
-        commit([...get().tracks, track], { activeTrackId: track.id, selection: null, scrollLeft: 0 }, 0)
+        commit([...get().tracks, track], { activeTrackId: track.id, selection: null, marker: null, scrollLeft: 0 }, 0)
         // A newly opened file starts zoomed to fit the whole waveform. Before
         // the view has been measured, the fit happens on the first measure.
         if (get().viewWidth > 0) set({ pxPerSec: minZoom() })
@@ -256,19 +264,25 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       }
     },
 
-    /** With a selection, always (re)starts from its start; otherwise resumes. */
+    /**
+     * Playing: pauses. Stopped: a selection plays from its start; otherwise
+     * playback starts at the red mark, or resumes where it paused if there is none.
+     */
     togglePlay: () => {
       if (audioEngine.isPlaying) return audioEngine.pause()
-      const { tracks } = get()
+      const { tracks, marker } = get()
       const sel = activeSelection()
-      if (!sel) return void audioEngine.play(visible(tracks))
+      if (!sel) {
+        if (marker !== null) audioEngine.seek(marker, visible(tracks))
+        return void audioEngine.play(visible(tracks))
+      }
       const end = PLAY_SELECTION_ONLY ? sel.end : projectDuration(visible(tracks))
       void audioEngine.play(visible(tracks), { start: sel.start, end })
     },
     addEmptyTrack: () => {
       const track = createTrack(`Pista ${get().tracks.length + 1}`)
       saveView()
-      commit([...get().tracks, track], { activeTrackId: track.id, selection: null, scrollLeft: 0, pxPerSec: DEFAULT_ZOOM }, 0)
+      commit([...get().tracks, track], { activeTrackId: track.id, selection: null, marker: null, scrollLeft: 0, pxPerSec: DEFAULT_ZOOM }, 0)
     },
 
     toggleLoop: () => {
@@ -293,6 +307,11 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     duration: () => projectDuration(visible()),
 
     setSelection: (selection) => set({ selection }),
+    setMarker: (time) => {
+      set({ marker: time })
+      // While playing the music keeps going; the mark only matters for the next play.
+      if (!audioEngine.isPlaying) audioEngine.seek(time, visible())
+    },
 
     copy: () => {
       copySelection()

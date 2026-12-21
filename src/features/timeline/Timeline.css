@@ -34,6 +34,16 @@
   pointer-events: none;
   will-change: transform;
 }
+.marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #e53e3e;
+  pointer-events: none;
+}
 .timeline-empty {
   flex: 1;
   display: grid;

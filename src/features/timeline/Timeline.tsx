@@ -23,9 +23,10 @@ export function Timeline() {
   const pxPerSec = useProjectStore((s) => s.pxPerSec)
   const isPlaying = useProjectStore((s) => s.isPlaying)
   const setZoom = useProjectStore((s) => s.setZoom)
-  const seek = useProjectStore((s) => s.seek)
   const selection = useProjectStore((s) => s.selection)
   const setSelection = useProjectStore((s) => s.setSelection)
+  const setMarker = useProjectStore((s) => s.setMarker)
+  const marker = useProjectStore((s) => s.marker)
   const moveClip = useProjectStore((s) => s.moveClip)
   const beginGesture = useProjectStore((s) => s.beginGesture)
   const duration = useProjectStore((s) => s.duration())
@@ -186,7 +187,7 @@ export function Timeline() {
       if (dragging) return
       const t = timeAt(ev.clientX)
       setSelection({ trackId, start: t, end: t })
-      seek(t)
+      setMarker(t)
     }
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)
@@ -282,6 +283,7 @@ export function Timeline() {
               </div>
             )),
           )}
+          {marker !== null && <div className="marker" style={{ transform: `translateX(${marker * pxPerSec}px)` }} />}
           <div ref={playheadRef} className="playhead" />
         </div>
       </div>
